@@ -1,0 +1,15 @@
+{
+  "name": "sting",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Sting, a Claude Code plugin. This package.json only exists to run the plugin's own tests; the hook scripts use Node built-ins only.",
+  "author": "Paolo Dello Vicario",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/unit/*.test.mjs",
+    "test:e2e": "node --test test/e2e/*.e2e.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

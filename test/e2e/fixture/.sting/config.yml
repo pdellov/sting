@@ -1,0 +1,7 @@
+language: en
+app:
+  start: "node server.mjs __PORT__"
+  url: "http://localhost:__PORT__"
+  start_timeout: 30
+gate:
+  timeout: 120

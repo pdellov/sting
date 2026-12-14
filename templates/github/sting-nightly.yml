@@ -1,0 +1,88 @@
+# Sting night mode. Written by /sting:schedule; edit it freely (a later /sting:schedule asks before it replaces this file).
+#
+# Every night: read the signals, open a single pull request that lists proposals (merging it is how you approve them), then
+# build some of the fixes you cleared for unattended work, as many as `nightly.max_prs` allows, one pull request per fix.
+# Nothing is merged or approved by this workflow itself.
+#
+# To pause it, set `nightly.enabled: false` in .sting/config.yml (the job then stops right after its first step), or delete this file.
+name: Sting night mode
+
+on:
+  schedule:
+    - cron: "__CRON__" # UTC
+  workflow_dispatch: {} # lets you run it by hand to try it
+
+permissions:
+  contents: write # pushes the branches Sting builds
+  pull-requests: write # opens the pull requests
+
+concurrency:
+  group: sting-night
+  cancel-in-progress: false
+
+jobs:
+  night:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      STING_NIGHT: "1"
+      STING_REPO: __REPO__ # where Sting is installed from
+      STING_REF: __REF__ # a tag or a commit: pin it, so an update never changes what runs while you sleep
+      # A personal access token (secret STING_GH_TOKEN) is optional. Without it, the pull requests are opened by the built-in
+      # token, and GitHub then does not start your other workflows on them.
+      GH_TOKEN: ${{ secrets.STING_GH_TOKEN || github.token }}
+      # __AUTH__
+      # __SECRETS__
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.STING_GH_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Get Sting
+        env:
+          STING_REPO_TOKEN: ${{ secrets.STING_REPO_TOKEN }} # only needed while the Sting repository is private
+        run: |
+          git init -q "$RUNNER_TEMP/sting"
+          git -C "$RUNNER_TEMP/sting" fetch -q --depth 1 "https://${STING_REPO_TOKEN:+x-access-token:${STING_REPO_TOKEN}@}github.com/${STING_REPO}.git" "$STING_REF"
+          git -C "$RUNNER_TEMP/sting" checkout -q FETCH_HEAD
+          echo "STING_DIR=$RUNNER_TEMP/sting" >> "$GITHUB_ENV"
+          git config user.name "Sting night mode"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Plan the night
+        id: plan
+        run: node "$STING_DIR/scripts/night.mjs" plan --github-output "$GITHUB_OUTPUT"
+      - name: Install the project
+        if: steps.plan.outputs.triage == 'true' || steps.plan.outputs.fixes != ''
+        run: |
+          __INSTALL__
+      - name: Install the Playwright browser and Claude Code
+        id: tools
+        if: steps.plan.outputs.triage == 'true' || steps.plan.outputs.fixes != ''
+        run: |
+          npx playwright install --with-deps chromium
+          npm install -g @anthropic-ai/claude-code
+      - name: Triage (proposals only, nobody to ask)
+        if: steps.plan.outputs.triage == 'true'
+        # If the signals come from your app at a local address, the app is started first (app.start, app.seed) and stopped afterwards.
+        run: node "$STING_DIR/scripts/night.mjs" with-app -- timeout 20m claude -p "/sting:triage --night" --plugin-dir "$STING_DIR" --permission-mode dontAsk --max-budget-usd 5
+      # The steps below run even if the one before failed (a failed night should still keep what it did), but not after a cancel.
+      - name: Open the proposals pull request
+        if: ${{ !cancelled() && steps.plan.outputs.triage == 'true' && steps.tools.outcome == 'success' }}
+        run: node "$STING_DIR/scripts/night.mjs" propose-pr
+      - name: Build the approved fixes
+        if: ${{ !cancelled() && steps.plan.outputs.fixes != '' && steps.tools.outcome == 'success' }}
+        env:
+          FIXES: ${{ steps.plan.outputs.fixes }}
+        run: |
+          for id in $FIXES; do
+            timeout 40m claude -p "Build $id" --agent sting:fix-worker --plugin-dir "$STING_DIR" \
+              --permission-mode acceptEdits --permission-prompts none --allowedTools "Bash" \
+              --max-budget-usd 10 || echo "the run for $id ended with an error"
+            node "$STING_DIR/scripts/night.mjs" after "$id" || echo "could not close the run for $id"
+          done
+      - name: Summary
+        if: always()
+        run: node "$STING_DIR/scripts/night.mjs" summary >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,19 @@
+{
+  "name": "sting",
+  "owner": {
+    "name": "Paolo Dello Vicario"
+  },
+  "metadata": {
+    "description": "Sting: a quality gate and context layer for coding agents."
+  },
+  "plugins": [
+    {
+      "name": "sting",
+      "source": "./",
+      "description": "User stories drawn from your prompts, a Playwright gate that must pass before the agent can finish, a repo-local memory of pitfalls and decisions, user signals turned into approved work, autonomous and night-mode fixes as pull requests, and release checks.",
+      "author": {
+        "name": "Paolo Dello Vicario"
+      }
+    }
+  ]
+}

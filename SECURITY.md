@@ -1,0 +1,25 @@
+# Security
+
+## Reporting a vulnerability
+
+Please report security problems privately, through GitHub: open the **Security** tab of this repository and choose **Report a vulnerability**. Do not open a public issue for it. Include what you found, how to reproduce it, and which version (`plugin.json`) you used. You will get an answer here, in the report.
+
+Only the latest release is supported.
+
+## What Sting protects, and what it does not
+
+Sting is a **seatbelt against lazy mistakes, not a sandbox against a determined agent.** Reports are welcome for anything that breaks what is *promised*, for example:
+
+- the guard lets a file-editing tool change a story's status, a test, a baseline or a protected setting without an approval it should require;
+- an approval can be recorded without the user's own answer or typed command;
+- text written by end users reaches a file, a commit, a pull request or the session summary unlabelled or with secrets and personal data it should have removed;
+- a script sends a token to a host or scheme it should not, or follows a redirect;
+- a value from a work item or a config file reaches a shell command or a path unchecked;
+- the night-mode workflow or `scripts/workflow.mjs` writes a secret value, or lets an unchecked value into the generated file;
+- an autonomous fix can change something that is off limits to it, or merge, approve or publish without a person.
+
+Known limits that are documented and **not** vulnerabilities: the guard watches the file-editing tools, so an agent that runs a shell command can still change files; a direct `npx playwright test --update-snapshots` is not intercepted; prompt injection through user-written text is reduced, not removed. See "How far the guarantees go" in the [README](README.md).
+
+## Handling secrets
+
+Sting's configuration holds only the **names** of environment variables. Never put a credential in `.sting/config.yml`, a story, a work item or an issue. The night-mode workflow names GitHub secrets and never contains a value; create them in your repository settings.

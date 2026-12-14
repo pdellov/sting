@@ -1,0 +1,22 @@
+{
+  "name": "sting",
+  "version": "0.4.0",
+  "description": "A quality gate and context layer for Claude Code: user stories drawn from your prompts, Playwright tests that must pass before the agent can finish, a repo-local memory of pitfalls and decisions, user signals turned into approved work, fixes built on their own in separate worktrees (or overnight on GitHub) as pull requests, and a check after each release that they worked.",
+  "author": {
+    "name": "Paolo Dello Vicario"
+  },
+  "homepage": "https://github.com/pdellov/sting",
+  "repository": "https://github.com/pdellov/sting",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "playwright",
+    "quality-gate",
+    "user-stories",
+    "hooks",
+    "feedback",
+    "worktree",
+    "release",
+    "github-actions"
+  ]
+}

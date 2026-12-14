@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><title>Tasks</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+  <h1>Tasks</h1>
+  <form>
+    <label for="title">Task</label>
+    <input id="title" name="title" autocomplete="off">
+    <button type="submit">Add</button>
+    <p role="alert" id="error"></p>
+  </form>
+  <p id="empty">No tasks yet. Type a title and press Add.</p>
+  <ul id="tasks"></ul>
+  <script src="/tasks.js"></script>
+</body>
+</html>

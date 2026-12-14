@@ -1,0 +1,75 @@
+# Sting configuration. Created by /sting:init; commit it with the code.
+language: en                # language of stories, context and changelog
+
+app:
+  start: "npm run dev"      # starts the app when the gate finds nothing on `url`
+  seed: ""                  # optional: seeds test data after the gate starts the app (not when it reuses a running one)
+  url: "http://localhost:3000"
+  start_timeout: 120        # seconds to wait for `start` to answer on `url`
+  test_users:               # role -> NAME of an environment variable holding "username:password"; never the credentials
+    # admin: STING_ADMIN
+    # member: STING_MEMBER
+
+gate:
+  max_attempts: 3           # red runs in a row Claude gets before it may stop anyway (you are warned and a work item is opened)
+  checks: [stories, console, visual]
+  critical_flows: []        # stories matching these ids or areas always run, e.g. [login]
+  flaky_after: 3            # a test that goes red and then green on its retry this many times is quarantined (.sting/quarantine.md) and a work item is opened for it
+  retries: 1                # how often a failed test is run again; 0 switches flaky detection off
+  flaky_window_days: 30     # only oscillations this recent count towards flaky_after
+  visual_tolerance: 0.01    # share of pixels allowed to differ in a screenshot
+  console_ignore: []        # regex sources for console messages that are not failures
+  timeout: 300              # seconds for one whole gate run
+  unmapped: all             # changed source files that map.md does not claim: all = run every approved story, ignore = run none for them
+
+context:
+  max_chars: 6000           # size cap for the context injected into each prompt
+
+# What a fix may do without you watching (a fix only runs on its own after you approve that, item by item).
+autonomy:
+  small_fix_max_files: 5    # a fix touching more files than this is handed back as a feature, with the reason written down
+  small_fix_max_lines: 200  # same for changed lines (tests, stories and baselines do not count)
+  max_parallel: 2           # fixes started at the same time at session start
+  share: [node_modules]     # untracked folders or files linked into a fix's worktree so the app can run there; add .env if the app needs it
+
+# Night mode: a GitHub Actions workflow on a schedule that proposes work and builds approved fixes while you sleep (/sting:schedule sets it
+# up; nothing runs on a schedule before that). The workflow only acts while `enabled` is true, so false pauses it.
+nightly:
+  enabled: false
+  max_prs: 3                # at most this many fix pull requests per night
+
+# How a release is judged once it is out (/sting:release-check).
+verification:
+  min_sessions: 200         # sessions in the area after the release before the problem is judged fixed or not
+  min_improvement: 0.3      # the problem must happen at least this much less per session (0.3 = 30% less)
+
+# Signals: what users run into. Each source is switched on by its module skill once its check passes
+# (/sting:module-feedback, /sting:module-mcp-intents, /sting:module-replay); do not set them by hand.
+signals:
+  feedback: none            # module | none
+  mcp_intents: none         # module | none
+  replay: none              # posthog | module | none
+  source:                   # the app's MCP endpoint that serves the modules (see docs/signal-contract.md)
+    url: ""                 # empty = <app.url>/mcp
+    token_env: ""           # NAME of the environment variable holding the admin token; never the token itself
+    protocol: auto          # auto | legacy | modern
+    timeout: 4              # seconds Sting waits at session start
+  posthog:                  # used when replay is posthog
+    host: "https://us.posthog.com"
+    project_id: ""          # the number after /project/ in the PostHog URL
+    api_key_env: POSTHOG_PERSONAL_API_KEY   # NAME of the variable holding a personal API key with Query Read
+
+# Choices made when a module was built; kept so Sting and the module skills can see them.
+modules:
+  feedback:
+    placement: ""
+    storage: ""
+    screenshot_retention_days: 30
+
+# How triage ranks groups of signals, 0 to 100. The weights are relative to each other.
+triage:
+  weights:
+    users: 0.35             # how many people are affected
+    severity: 0.35          # a blocking error counts most, then friction, then an idea
+    criticality: 0.2        # how much the project cares about the area (critical stories and flows)
+    recency: 0.1            # how recently it was seen

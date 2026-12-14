@@ -1,0 +1,52 @@
+# Sting release suite. Written by /sting:schedule --suite; edit it freely.
+#
+# Runs every approved story on each pull request to the release branch and writes the release report. A red suite fails the
+# check; with branch protection on, that blocks the merge. It starts the app on the CI machine with `app.start` from
+# .sting/config.yml. Pull requests from forks get no secrets, so the test users are missing there.
+name: Sting release suite
+
+on:
+  pull_request:
+    branches: [__BRANCH__]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sting-suite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      STING_REPO: __REPO__ # where Sting is installed from
+      STING_REF: __REF__ # a tag or a commit
+      # __SECRETS__
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Install the project
+        run: |
+          __INSTALL__
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Get Sting
+        env:
+          STING_REPO_TOKEN: ${{ secrets.STING_REPO_TOKEN }} # only needed while the Sting repository is private
+        run: |
+          git init -q "$RUNNER_TEMP/sting"
+          git -C "$RUNNER_TEMP/sting" fetch -q --depth 1 "https://${STING_REPO_TOKEN:+x-access-token:${STING_REPO_TOKEN}@}github.com/${STING_REPO}.git" "$STING_REF"
+          git -C "$RUNNER_TEMP/sting" checkout -q FETCH_HEAD
+      - name: Run every approved story
+        run: node "$RUNNER_TEMP/sting/scripts/release.mjs" test "pr-${{ github.event.number }}"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sting-release-report
+          path: .sting/releases/
+          if-no-files-found: ignore

@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env
+*.log
+test-results/
+playwright-report/
+# Local Claude Code state when Sting itself is developed with Claude Code
+.claude/settings.local.json
+.claude/worktrees/

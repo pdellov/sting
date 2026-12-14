@@ -1,0 +1,8 @@
+{
+  "name": "sting-e2e",
+  "private": true,
+  "description": "End-to-end suite for the Sting gate. Needs Playwright and a Chromium build: run `npm install && npx playwright install chromium` here once.",
+  "devDependencies": {
+    "@playwright/test": "^1.45.0"
+  }
+}
