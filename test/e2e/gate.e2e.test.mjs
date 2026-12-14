@@ -125,6 +125,7 @@ describe('Sting gate, end to end', { skip: !HAVE_PLAYWRIGHT && 'run `npm install
     assert.match(first.json.reason, /map\.md/);
     assert.match(first.json.reason, /app\/new-feature\.js/, 'files outside map.md are listed');
     assert.match(first.json.systemMessage, /Sting gate: green · 4 tests · 1 story/);
+    assert.match(first.json.systemMessage, /Changes outside every area run only the critical stories: 1 changed file is not claimed by any area in \.sting\/context\/map\.md \(app\/new-feature\.js\)/, 'the default says that the unclaimed file did not widen the run');
     assert.ok(approvals(dir)['tasks-001'].consumed_at, 'a green run consumes the approval');
 
     const second = stop(dir);
@@ -226,6 +227,23 @@ describe('Sting gate, end to end', { skip: !HAVE_PLAYWRIGHT && 'run `npm install
     const r = stop(dir);
     assert.equal(r.code, 2, 'fails once the tolerance is 0');
     assert.match(r.stderr, /\[visual\]/);
+  });
+
+  it('a stylesheet that no area claims runs only the critical stories by default, and every story with unmapped: all', () => {
+    const dir = fresh();
+    sessionStart(dir);
+    edit(dir, '.sting/context/map.md', ', app/style.css', ''); // the stylesheet belongs to no area now
+    edit(dir, 'app/style.css', 'background: #ffffff', 'background: #101010');
+    const quiet = stop(dir);
+    assert.equal(quiet.code, 0, 'tasks-001 is not critical, so a change outside every area leaves it out');
+    assert.match(quiet.json.systemMessage, /nothing to run/);
+    assert.match(quiet.json.systemMessage, /only the critical stories: 1 changed file is not claimed by any area .*\(app\/style\.css\)\. Claim them in map\.md, or set gate\.unmapped: all/);
+
+    edit(dir, '.sting/config.yml', 'timeout: 120', 'timeout: 120\n  unmapped: all');
+    const wide = stop(dir);
+    assert.equal(wide.code, 2, 'with unmapped: all the same change runs every approved story');
+    assert.match(wide.stderr, /\[visual\]/);
+    assert.match(wide.stderr, /Ran every approved story because 1 changed file is not claimed by any area/);
   });
 
   it('skipping a test does not hide a red', () => {

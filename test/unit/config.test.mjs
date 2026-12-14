@@ -13,6 +13,7 @@ describe('autonomy and verification settings', () => {
     assert.deepEqual(c.autonomy, { small_fix_max_files: 5, small_fix_max_lines: 200, max_parallel: 2, share: ['node_modules'] });
     assert.deepEqual(c.verification, { min_sessions: 200, min_improvement: 0.3 });
     assert.deepEqual([c.gate.flaky_after, c.gate.retries, c.gate.flaky_window_days], [3, 1, 30]);
+    assert.equal(c.gate.unmapped, 'critical');
   });
 
   it('take what the user wrote', () => {
@@ -29,6 +30,14 @@ describe('autonomy and verification settings', () => {
     assert.deepEqual([c.gate.flaky_after, c.gate.retries, c.gate.flaky_window_days], [3, 1, 30]);
     assert.equal(load('verification:\n  min_improvement: -0.2\n').verification.min_improvement, 0.3);
     assert.equal(load('verification:\n  min_improvement: 0\n').verification.min_improvement, 0, 'any improvement at all is a choice the user may make');
+  });
+
+  it('gate.unmapped is critical unless the user chose all or ignore; a value that makes no sense is the default', () => {
+    assert.equal(load('language: en\n').gate.unmapped, 'critical');
+    for (const v of ['all', 'ignore', 'critical']) assert.equal(load(`gate:\n  unmapped: ${v}\n`).gate.unmapped, v);
+    assert.equal(load('gate:\n  unmapped: ALL\n').gate.unmapped, 'all');
+    assert.equal(load('gate:\n  unmapped: sometimes\n').gate.unmapped, 'critical');
+    assert.equal(load('gate:\n  unmapped: ""\n').gate.unmapped, 'critical');
   });
 
   it('allows switching flaky detection off with retries: 0', () => {

@@ -24,7 +24,7 @@ export const DEFAULT_CONFIG = {
     visual_tolerance: 0.01, // (+) share of pixels allowed to differ in a screenshot
     console_ignore: [], // (+) regex sources for console messages that are not failures
     timeout: 300, // (+) seconds for the whole gate run
-    unmapped: 'all', // (+) changed source files that map.md does not claim: `all` runs every approved story, `ignore` runs none for them
+    unmapped: 'critical', // (+) changed source files that map.md does not claim: `critical` runs only the critical stories and `critical_flows`, `all` runs every approved story, `ignore` adds nothing
   },
   context: {
     max_chars: 6000, // (+) size cap for what is injected into a prompt
@@ -112,7 +112,8 @@ export function loadConfig(root) {
   config.gate.timeout = posInt(config.gate.timeout, 300);
   config.gate.retries = Number.isInteger(config.gate.retries) && config.gate.retries >= 0 && config.gate.retries <= 3 ? config.gate.retries : 1;
   config.gate.flaky_window_days = posInt(config.gate.flaky_window_days, 30);
-  config.gate.unmapped = String(config.gate.unmapped).toLowerCase() === 'ignore' ? 'ignore' : 'all';
+  const unmapped = String(config.gate.unmapped).toLowerCase();
+  config.gate.unmapped = ['critical', 'all', 'ignore'].includes(unmapped) ? unmapped : 'critical';
   config.app.start_timeout = posInt(config.app.start_timeout, 120);
   config.app.start = config.app.start == null ? '' : String(config.app.start);
   config.app.seed = config.app.seed == null ? '' : String(config.app.seed);

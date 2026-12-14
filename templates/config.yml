@@ -20,7 +20,7 @@ gate:
   visual_tolerance: 0.01    # share of pixels allowed to differ in a screenshot
   console_ignore: []        # regex sources for console messages that are not failures
   timeout: 300              # seconds for one whole gate run
-  unmapped: all             # changed source files that map.md does not claim: all = run every approved story, ignore = run none for them
+  unmapped: critical        # changed source files that map.md does not claim: critical = only the critical stories and critical_flows (fast), all = every approved story, ignore = add nothing
 
 context:
   max_chars: 6000           # size cap for the context injected into each prompt

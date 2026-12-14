@@ -31,8 +31,9 @@ export const relevantChanges = (files) => files.filter((f) => !isIgnorableChange
  *
  * Changed source files that no area in map.md claims (global CSS, layouts, shared libraries, new
  * folders) cannot be tied to an area, and they are the changes most likely to break many pages at
- * once. By default (`gate.unmapped: all`) they select every approved story; `gate.unmapped: ignore`
- * keeps strictly to "touched areas".
+ * once. `gate.unmapped` says what to do about them: `critical` (the default) adds nothing to the critical
+ * stories and critical flows that run anyway, and the gate says so; `all` selects every approved story;
+ * `ignore` adds nothing and says nothing.
  */
 export function selectStories({ stories, map, relevant, config }) {
   const eligible = stories.filter((s) => s.status === 'approved');
@@ -48,7 +49,9 @@ export function selectStories({ stories, map, relevant, config }) {
 
   const sourceFiles = relevant.filter((f) => !f.startsWith('.sting/') && !f.startsWith('tests/sting/'));
   const unmapped = unmappedFiles(map, sourceFiles);
-  const fellBackToAll = unmapped.length > 0 && config.gate.unmapped !== 'ignore';
+  const policy = config.gate.unmapped ?? 'critical';
+  const fellBackToAll = unmapped.length > 0 && policy === 'all';
+  const onlyCritical = unmapped.length > 0 && policy === 'critical';
 
   const why = new Map();
   const selected = [];
@@ -64,5 +67,5 @@ export function selectStories({ stories, map, relevant, config }) {
       why.set(s.id, reason);
     }
   }
-  return { selected, why, touchedAreas: [...touched], unmapped, fellBackToAll };
+  return { selected, why, touchedAreas: [...touched], unmapped, fellBackToAll, onlyCritical };
 }

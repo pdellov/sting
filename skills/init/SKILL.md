@@ -82,7 +82,7 @@ Add `.sting/cache/` to `.gitignore` if it is not there (create the file if neede
 ## 6. Map the app
 
 Write `.sting/context/map.md`, following `${CLAUDE_PLUGIN_ROOT}/templates/context/map.md`: one `##` section per main page, route or feature, with `- name:`, `- files:` (comma-separated paths or globs of the files that implement it) and `- keywords:`. Cover the 5 to 15 areas that matter, from the real routes you found, whatever the framework calls them. Do not list the template's `/example`.
-Also give shared code its own area, for example `## shared` with the layout, global styles and common components, so that changes to those files are tied to something. (Changed files that no area claims make the gate run every story, which is safe but slow.)
+Also give shared code its own area, for example `## shared` with the layout, global styles and common components, so that changes to those files are tied to something. (Changed files that no area claims run only the critical stories, and the gate says so; `gate.unmapped: all` in the config runs every story for them instead, which is safer but slower.)
 
 ## 7. Derive the conventions
 

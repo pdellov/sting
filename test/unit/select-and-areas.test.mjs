@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { areasForFiles, areasForPrompt, globToRegExp, loadMap, unmappedFiles } from '../../scripts/lib/areas.mjs';
+import { loadConfig } from '../../scripts/lib/config.mjs';
 import { buildPromptContext, RULES } from '../../scripts/lib/context.mjs';
 import { isIgnorableChange, relevantChanges, selectStories } from '../../scripts/lib/select.mjs';
 import { areaSlug, loadStories, matchesCriticalFlow, normArea, ownsItsTest, storyIdFromTestFile } from '../../scripts/lib/stories.mjs';
@@ -118,7 +119,7 @@ describe('selecting stories', () => {
         '.sting/stories/billing/billing-002.md': story({ id: 'billing-002', area: '/billing', critical: true }),
       },
     });
-    return { stories: loadStories(dir).stories, map: loadMap(dir), config: { gate: { critical_flows: ['login'], unmapped: gate.includes('ignore') ? 'ignore' : 'all' } } };
+    return { stories: loadStories(dir).stories, map: loadMap(dir), config: loadConfig(dir).config };
   };
   const ids = (sel) => sel.selected.map((s) => s.id);
 
@@ -138,8 +139,8 @@ describe('selecting stories', () => {
     assert.ok(ids(selectStories({ ...ctx, relevant: ['.sting/stories/billing/billing-001.md'] })).includes('billing-001'));
   });
 
-  it('runs every approved story for changed files no area claims, unless told to ignore them', () => {
-    const all = selectStories({ ...setup(), relevant: ['src/global.css'] });
+  it('runs every approved story for changed files no area claims only when the config says unmapped: all', () => {
+    const all = selectStories({ ...setup('  unmapped: all\n'), relevant: ['src/global.css'] });
     assert.deepEqual(ids(all), ['billing-001', 'billing-002', 'login-001', 'tasks-001']);
     assert.equal(all.fellBackToAll, true);
     assert.deepEqual(all.unmapped, ['src/global.css']);
@@ -147,6 +148,24 @@ describe('selecting stories', () => {
     const strict = selectStories({ ...setup('  unmapped: ignore\n'), relevant: ['src/global.css'] });
     assert.deepEqual(ids(strict), ['billing-002', 'login-001'], 'only the always-on stories');
     assert.equal(strict.fellBackToAll, false);
+  });
+
+  it('by default (unmapped: critical) adds nothing to the critical stories and flows for files no area claims, and says so', () => {
+    for (const gate of ['', '  unmapped: critical\n', '  unmapped: Critical\n', '  unmapped: nonsense\n']) {
+      const sel = selectStories({ ...setup(gate), relevant: ['src/global.css'] });
+      assert.deepEqual(ids(sel), ['billing-002', 'login-001'], JSON.stringify(gate));
+      assert.deepEqual([sel.fellBackToAll, sel.onlyCritical], [false, true], JSON.stringify(gate));
+      assert.deepEqual(sel.unmapped, ['src/global.css']);
+    }
+    const ignore = selectStories({ ...setup('  unmapped: ignore\n'), relevant: ['src/global.css'] });
+    assert.deepEqual([ids(ignore), ignore.onlyCritical], [['billing-002', 'login-001'], false], 'ignore picks the same stories and stays silent about it');
+
+    const mixed = selectStories({ ...setup(), relevant: ['src/pages/tasks/index.tsx', 'src/global.css'] });
+    assert.deepEqual(ids(mixed), ['billing-002', 'login-001', 'tasks-001'], 'a mapped change still brings its area');
+    assert.equal(mixed.onlyCritical, true);
+    assert.equal(selectStories({ ...setup(), relevant: ['src/pages/tasks/index.tsx'] }).onlyCritical, false, 'no unclaimed file, no note');
+    const config = { gate: { critical_flows: ['login'] } };
+    assert.equal(selectStories({ ...setup(), config, relevant: ['src/global.css'] }).onlyCritical, true, 'a hand-built config with no setting is the default too');
   });
 
   it('does not count Sting\'s own files as unmapped source', () => {

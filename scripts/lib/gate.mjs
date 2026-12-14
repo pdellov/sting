@@ -125,9 +125,12 @@ export async function evaluateStop({ root, config, sessionId, runner = runPlaywr
   const { stories } = loadStories(root);
   const map = loadMap(root);
   const sel = selectStories({ stories, map, relevant, config });
+  const unclaimed = `${sel.unmapped.length} changed file${sel.unmapped.length === 1 ? ' is' : 's are'} not claimed by any area in .sting/context/map.md (${sel.unmapped.slice(0, 3).join(', ')}${sel.unmapped.length > 3 ? ', …' : ''})`;
   const scopeNote = sel.fellBackToAll
-    ? `Ran every approved story because ${sel.unmapped.length} changed file${sel.unmapped.length === 1 ? ' is' : 's are'} not claimed by any area in .sting/context/map.md (${sel.unmapped.slice(0, 3).join(', ')}${sel.unmapped.length > 3 ? ', …' : ''}).`
-    : '';
+    ? `Ran every approved story because ${unclaimed}.`
+    : sel.onlyCritical
+      ? `Changes outside every area run only the critical stories: ${unclaimed}. Claim them in map.md, or set gate.unmapped: all to run every approved story for them.`
+      : '';
 
   // Run the selected stories. Anything that stops the gate from running at all is reported as red too.
   const result = await runStories({ root, config, selected: sel.selected, runner });
