@@ -37,7 +37,7 @@ export function cleanText(value, max = MAX_TEXT) {
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const NUMBER_RE = /(?<![\w.])\+?\d[\d ()./-]{7,}\d(?![\w])/g;
 const AUTH_RE = /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi;
-const KEY_RE = /\b(?:sk|pk|ghp|gho|xox[abp]|AKIA)[-_A-Za-z0-9]{12,}\b/g;
+const KEY_RE = /\b(?:sk|pk|gh[pousr]|github_pat|xox[abp]|ph[cxs]|AKIA)[-_A-Za-z0-9]{12,}\b/g;
 
 /** Text that is going into a committed file: emails, phone/card-like numbers and secrets removed. */
 export function redactPii(text) {

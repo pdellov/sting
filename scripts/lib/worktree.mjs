@@ -264,10 +264,10 @@ export const remoteBranchExists = (root, branch) => remoteBranches(root, branch)
 /** The open pull requests of the repository, as `{ url, branch }`; null when that cannot be told (no gh, no network). */
 export function openPullRequests(cwd) {
   if (!ghAvailable()) return null;
-  const r = run('gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'url,headRefName'], { cwd, timeout: 20_000 });
+  const r = run('gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'url,headRefName,isCrossRepository'], { cwd, timeout: 20_000 });
   if (!r.ok) return null;
   try {
-    return JSON.parse(r.out).map((p) => ({ url: String(p.url), branch: String(p.headRefName) }));
+    return JSON.parse(r.out).filter((p) => p.isCrossRepository !== true).map((p) => ({ url: String(p.url), branch: String(p.headRefName) }));
   } catch {
     return null;
   }
@@ -279,10 +279,10 @@ export function openPullRequests(cwd) {
  */
 export function pullRequestsFor(branch, { cwd } = {}) {
   if (!ghAvailable()) return null;
-  const r = run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '5', '--json', 'url,state,createdAt,mergedBy,files'], { cwd, timeout: 20_000 });
+  const r = run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '5', '--json', 'url,state,createdAt,mergedBy,files,isCrossRepository'], { cwd, timeout: 20_000 });
   if (!r.ok) return null;
   try {
-    return JSON.parse(r.out).map((p) => {
+    return JSON.parse(r.out).filter((p) => p.isCrossRepository !== true).map((p) => {
       const login = String(p.mergedBy?.login ?? '');
       return {
         url: String(p.url ?? ''),

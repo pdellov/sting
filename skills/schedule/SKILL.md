@@ -24,7 +24,7 @@ Hard rules:
 
 ## 1. Ask what Sting cannot know
 
-In chat, in plain text (the answer is free text): which GitHub repository is Sting installed from (`owner/repository`), and which tag or commit the night run should use. The workflow fetches that repository at exactly that tag or commit and loads it with `--plugin-dir`, so that an update never changes what runs while the user sleeps. While that repository is private, the job needs a read token (secret `STING_REPO_TOKEN`).
+In chat, in plain text (the answer is free text): which GitHub repository is Sting installed from (`owner/repository`), and which release tag or commit the night run should use (suggest the newest release tag, `sting--v<version>`, which `claude plugin tag` makes; a full 40-character commit is the strictest choice, since a tag can be moved by whoever owns the repository; never choose it yourself and never use a branch such as `main`). The workflow fetches that repository at exactly that tag or commit and loads it with `--plugin-dir`, and installs the Claude Code release written in the file, so that an update never changes what runs while the user sleeps. While that repository is private, the job needs a read token (secret `STING_REPO_TOKEN`).
 
 Then one `AskUserQuestion` call with these questions (`multiSelect`: false):
 - `Schedule`: "At what time should it run? (UTC, a few minutes past the hour: GitHub delays runs that start exactly on the hour)" → `01:17 UTC`, `04:17 UTC`, `07:17 UTC`. Turn the answer into cron fields, for example `17 4 * * *`.

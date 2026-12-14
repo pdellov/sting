@@ -27,12 +27,14 @@ jobs:
     env:
       STING_NIGHT: "1"
       STING_REPO: __REPO__ # where Sting is installed from
-      STING_REF: __REF__ # a tag or a commit: pin it, so an update never changes what runs while you sleep
+      STING_REF: __REF__ # a release tag or a full commit: it is what runs while you sleep, so an update never changes it
+      CLAUDE_CODE_VERSION: __CLAUDE__ # the Claude Code release Sting was tested with; raise it when you choose to
       # A personal access token (secret STING_GH_TOKEN) is optional. Without it, the pull requests are opened by the built-in
       # token, and GitHub then does not start your other workflows on them.
       GH_TOKEN: ${{ secrets.STING_GH_TOKEN || github.token }}
-      # __AUTH__
-      # __SECRETS__
+      # The Claude credential and the app's secrets are not here: each step that needs them lists its own, below, so that installing
+      # dependencies never runs with them in its environment. Anything else the app needs at run time (a database address, say) goes in
+      # the `env:` of the triage and build steps.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,7 +42,7 @@ jobs:
           token: ${{ secrets.STING_GH_TOKEN || github.token }}
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
       - name: Get Sting
         env:
           STING_REPO_TOKEN: ${{ secrets.STING_REPO_TOKEN }} # only needed while the Sting repository is private
@@ -63,10 +65,11 @@ jobs:
         if: steps.plan.outputs.triage == 'true' || steps.plan.outputs.fixes != ''
         run: |
           npx playwright install --with-deps chromium
-          npm install -g @anthropic-ai/claude-code
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
       - name: Triage (proposals only, nobody to ask)
         if: steps.plan.outputs.triage == 'true'
         # If the signals come from your app at a local address, the app is started first (app.start, app.seed) and stopped afterwards.
+        # __TRIAGE_ENV__
         run: node "$STING_DIR/scripts/night.mjs" with-app -- timeout 20m claude -p "/sting:triage --night" --plugin-dir "$STING_DIR" --permission-mode dontAsk --max-budget-usd 5
       # The steps below run even if the one before failed (a failed night should still keep what it did), but not after a cancel.
       - name: Open the proposals pull request
@@ -76,6 +79,7 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.fixes != '' && steps.tools.outcome == 'success' }}
         env:
           FIXES: ${{ steps.plan.outputs.fixes }}
+          # __FIX_ENV__
         run: |
           for id in $FIXES; do
             timeout 40m claude -p "Build $id" --agent sting:fix-worker --plugin-dir "$STING_DIR" \

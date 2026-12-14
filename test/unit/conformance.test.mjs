@@ -82,11 +82,11 @@ describe('checkConformance: the app side', () => {
   it('reports a server that is down, a wrong token and a missing environment variable', async () => {
     const app = await startMockApp({ token: 'sekrit' });
     const url = app.url;
-    const wrong = await checkConformance({ config: config(app, ALL, '    token_env: T\n'), env: { T: 'nope' } });
+    const wrong = await checkConformance({ config: config(app, ALL, '    token_env: STING_T\n'), env: { STING_T: 'nope' } });
     assert.match(levels(wrong, 'fail', 'connection')[0], /rejected the credentials/);
-    const unset = await checkConformance({ config: config(app, ALL, '    token_env: T\n'), env: {} });
-    assert.match(levels(unset, 'fail', 'connection')[0], /environment variable T is not set/);
-    const good = await checkConformance({ config: config(app, ALL, '    token_env: T\n'), env: { T: 'sekrit' } });
+    const unset = await checkConformance({ config: config(app, ALL, '    token_env: STING_T\n'), env: {} });
+    assert.match(levels(unset, 'fail', 'connection')[0], /environment variable STING_T is not set/);
+    const good = await checkConformance({ config: config(app, ALL, '    token_env: STING_T\n'), env: { STING_T: 'sekrit' } });
     assert.equal(good.ok, true);
     assert.ok(!JSON.stringify([wrong, unset, good]).includes('sekrit'));
     await app.close();
@@ -102,11 +102,11 @@ describe('checkConformance: the app side', () => {
 });
 
 describe('checkConformance: PostHog', () => {
-  const phConfig = (ph) => loadConfig(tmpProject({ config: `signals:\n  replay: posthog\n  posthog:\n    host: "${ph.host}"\n    project_id: 7\n    api_key_env: PH\n` })).config;
+  const phConfig = (ph) => loadConfig(tmpProject({ config: `signals:\n  replay: posthog\n  posthog:\n    host: "${ph.host}"\n    project_id: 7\n    api_key_env: STING_PH\n` })).config;
 
   it('checks the key, the friction query, and that dead clicks are captured', async () => {
     const ph = track(await startMockPosthog());
-    const r = await checkConformance({ config: phConfig(ph), env: { PH: ph.key } });
+    const r = await checkConformance({ config: phConfig(ph), env: { STING_PH: ph.key } });
     assert.equal(r.ok, true);
     assert.ok(levels(r, 'ok', 'posthog').some((m) => /Query Read access/.test(m)));
     assert.ok(levels(r, 'ok', 'posthog').some((m) => /\$dead_click/.test(m)));
@@ -115,10 +115,10 @@ describe('checkConformance: PostHog', () => {
 
   it('warns when no dead-click events exist, and fails on a bad key', async () => {
     const ph = track(await startMockPosthog({ rows: [['$rageclick', '/a', 1, 1, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z']] }));
-    const warn = await checkConformance({ config: phConfig(ph), env: { PH: ph.key } });
+    const warn = await checkConformance({ config: phConfig(ph), env: { STING_PH: ph.key } });
     assert.equal(warn.ok, true);
     assert.ok(levels(warn, 'warn', 'posthog').some((m) => /no "\$dead_click" events/.test(m)));
-    const bad = await checkConformance({ config: phConfig(ph), env: { PH: 'wrong' } });
+    const bad = await checkConformance({ config: phConfig(ph), env: { STING_PH: 'wrong' } });
     assert.equal(bad.ok, false);
     assert.match(levels(bad, 'fail', 'posthog')[0], /rejected the API key/);
   });

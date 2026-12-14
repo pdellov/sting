@@ -466,6 +466,6 @@ describe('the guard reads files the way Sting does', () => {
       assert.equal(denies(v), true, file);
       assert.match(v.deny, /not the project's own/);
     }
-    for (const file of ['.sting/context/pitfalls.md', 'src/sting/notes.md', 'docs/the.sting-notes.md']) assert.equal(denies(run(dir, 'Write', { file_path: join(dir, file), content: 'x' })), false, file);
+    for (const file of ['.sting/context/pitfalls.md', 'src/sting/notes.md', 'docs/the.sting-guide.md']) assert.equal(denies(run(dir, 'Write', { file_path: join(dir, file), content: 'x' })), false, file);
   });
 });

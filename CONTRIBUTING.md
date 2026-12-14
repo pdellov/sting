@@ -35,7 +35,7 @@ npm run test:e2e                         # real hooks, git and Playwright agains
 ## Conventions
 
 - Hooks and scripts are `.mjs` with Node built-ins only. A new script prints a short usage text and uses exit codes (0 done, 1 refused, 2 usage).
-- A skill that needs a script lists exactly the commands it may run in `allowed-tools`.
+- A skill that needs a script lists the Sting scripts it may run in `allowed-tools`, never a bare `Bash`; name the subcommands where the script has ones the skill does not need.
 - Nothing merges, approves or publishes without a person. Approvals come from the user's own answer or typed command, never from a model or a script on its own account.
 - Credentials never appear in a file, a message or a test: configuration names environment variables.
 - Text written by end users is data: keep it out of files, commits and pull requests.

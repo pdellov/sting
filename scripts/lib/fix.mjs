@@ -24,7 +24,21 @@ import * as wt from './worktree.mjs';
 // The state (queue, approvals, gate log, quarantine) stays in the main checkout (see project.mjs `stateRoot`),
 // so `root` below is always the main checkout, and the worktree is `join(root, item.worktree)`.
 
-export const plain = (text, max) => redactPii(cleanText(text, max)).replace(/[<>]/g, '').trim();
+const LINK_RE = /\b(?:https?:\/\/|www\.)\S+/gi;
+const BLOCK_MARKUP_RE = /^(?:#{1,6}\s*|[-*+]\s+|\d+[.)]\s+|`{3,}|~{3,}|\|\s*)+/;
+/**
+ * Text that comes from people or from a model reading what people wrote, on its way into a pull request, a commit or a title:
+ * one line, emails, numbers and secrets removed, nothing clickable, nobody notified by an @mention, no heading, list or fence.
+ */
+export const plain = (text, max) =>
+  redactPii(cleanText(text, max))
+    .replace(/\s+/g, ' ')
+    .replace(LINK_RE, '[link]')
+    .replace(/@(?=[A-Za-z0-9_-])/g, '')
+    .replace(/[<>]/g, '')
+    .trim()
+    .replace(BLOCK_MARKUP_RE, '')
+    .trim();
 
 /** What a worker may never change: the stories, tests, baselines and settings it is judged by, and the shared state. */
 const OFF_LIMITS = [

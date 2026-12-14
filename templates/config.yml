@@ -51,13 +51,13 @@ signals:
   replay: none              # posthog | module | none
   source:                   # the app's MCP endpoint that serves the modules (see docs/signal-contract.md)
     url: ""                 # empty = <app.url>/mcp
-    token_env: ""           # NAME of the environment variable holding the admin token; never the token itself
+    token_env: ""           # NAME of the environment variable holding the admin token (it starts with STING_ or POSTHOG_); never the token itself
     protocol: auto          # auto | legacy | modern
     timeout: 4              # seconds Sting waits at session start
   posthog:                  # used when replay is posthog
-    host: "https://us.posthog.com"
+    host: "https://us.posthog.com"   # a PostHog cloud address; self-hosted: also set STING_POSTHOG_HOST to it in your own environment
     project_id: ""          # the number after /project/ in the PostHog URL
-    api_key_env: POSTHOG_PERSONAL_API_KEY   # NAME of the variable holding a personal API key with Query Read
+    api_key_env: POSTHOG_PERSONAL_API_KEY   # NAME (starting with POSTHOG_ or STING_) of the variable holding a personal API key with Query Read
 
 # Choices made when a module was built; kept so Sting and the module skills can see them.
 modules:

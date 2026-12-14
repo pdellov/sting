@@ -1,5 +1,6 @@
 {
   "name": "sting",
+  "displayName": "Sting",
   "version": "0.4.0",
   "description": "A quality gate and context layer for Claude Code: user stories drawn from your prompts, Playwright tests that must pass before the agent can finish, a repo-local memory of pitfalls and decisions, user signals turned into approved work, fixes built on their own in separate worktrees (or overnight on GitHub) as pull requests, and a check after each release that they worked.",
   "author": {
@@ -8,6 +9,9 @@
   "homepage": "https://github.com/pdellov/sting",
   "repository": "https://github.com/pdellov/sting",
   "license": "MIT",
+  "network": {
+    "hosts": ["us.posthog.com", "eu.posthog.com", "github.com", "api.github.com"]
+  },
   "keywords": [
     "testing",
     "playwright",

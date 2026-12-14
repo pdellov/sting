@@ -22,13 +22,12 @@ jobs:
     timeout-minutes: 60
     env:
       STING_REPO: __REPO__ # where Sting is installed from
-      STING_REF: __REF__ # a tag or a commit
-      # __SECRETS__
+      STING_REF: __REF__ # a release tag or a full commit
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
       - name: Install the project
         run: |
           __INSTALL__
@@ -42,6 +41,7 @@ jobs:
           git -C "$RUNNER_TEMP/sting" fetch -q --depth 1 "https://${STING_REPO_TOKEN:+x-access-token:${STING_REPO_TOKEN}@}github.com/${STING_REPO}.git" "$STING_REF"
           git -C "$RUNNER_TEMP/sting" checkout -q FETCH_HEAD
       - name: Run every approved story
+        # __SUITE_ENV__
         run: node "$RUNNER_TEMP/sting/scripts/release.mjs" test "pr-${{ github.event.number }}"
       - name: Keep the report
         if: always()
@@ -49,4 +49,5 @@ jobs:
         with:
           name: sting-release-report
           path: .sting/releases/
+          include-hidden-files: true # the folder starts with a dot, and hidden files are left out unless this is set
           if-no-files-found: ignore

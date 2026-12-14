@@ -54,8 +54,11 @@ export function loadApprovals(root) {
  */
 export const APPROVAL_TTL_MS = 48 * 3_600_000;
 
-export const isOpen = (entry, now = Date.now()) =>
-  Boolean(entry) && !entry.consumed_at && now - Date.parse(entry.approved_at) <= APPROVAL_TTL_MS;
+export const isOpen = (entry, now = Date.now()) => {
+  if (!entry || entry.consumed_at) return false;
+  const age = now - Date.parse(entry.approved_at);
+  return age >= 0 && age <= APPROVAL_TTL_MS; // a date in the future, or none, is not an approval
+};
 
 export function hasOpenApproval(root, id) {
   return isOpen(loadApprovals(root).approvals[String(id).toLowerCase()]);

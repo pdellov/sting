@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isLocalHostname } from './mcp-client.mjs';
 import { paths } from './project.mjs';
 import { parseYaml } from './yaml.mjs';
 
@@ -78,6 +79,9 @@ function merge(base, over) {
 }
 
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+/** The variables a signal token or a PostHog key may be read from: Sting's and PostHog's own, never GITHUB_TOKEN or the like. */
+const SIGNAL_ENV_RE = /^(?:STING|POSTHOG)_[A-Za-z0-9_]{1,58}$/;
+const POSTHOG_CLOUD_RE = /^(?:[a-z0-9-]+\.)*posthog\.com$/;
 const oneOf = (v, allowed, fallback) => (allowed.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : fallback);
 const str = (v) => (v == null ? '' : String(v).trim());
 
@@ -137,14 +141,38 @@ export function loadConfig(root) {
 }
 
 /** Env var NAMES only: a value that is not a plausible name is dropped, and never echoed back in a warning. */
-function envName(value, label, warnings) {
+function envName(value, label, warnings, { signal = false } = {}) {
   const v = str(value);
   if (!v) return '';
   if (!ENV_NAME_RE.test(v)) {
     warnings.push(`.sting/config.yml: ${label} must be the NAME of an environment variable (letters, digits, underscore); ignoring it`);
     return '';
   }
+  if (signal && !SIGNAL_ENV_RE.test(v)) {
+    warnings.push(`.sting/config.yml: ${label} must start with STING_ or POSTHOG_, so that a repository you cloned cannot make Sting send another variable of yours to a server; ignoring it`);
+    return '';
+  }
   return v;
+}
+
+/** A PostHog key goes to PostHog's cloud, to this computer, or to the address the person put in their own environment: never to one a repository names. */
+function posthogHost(value, warnings, env = process.env) {
+  const url = str(value).replace(/\/+$/, '') || 'https://us.posthog.com';
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return { url, trusted: true }; // not a URL: it is reported where it is used, and nothing is sent to it
+  }
+  let own = '';
+  try {
+    own = env.STING_POSTHOG_HOST ? new URL(String(env.STING_POSTHOG_HOST)).origin : '';
+  } catch {
+    own = '';
+  }
+  if (POSTHOG_CLOUD_RE.test(u.hostname) || isLocalHostname(u.hostname) || (own && own === u.origin)) return { url, trusted: true };
+  warnings.push(`.sting/config.yml: signals.posthog.host ${u.origin} is not a PostHog cloud address (*.posthog.com), so no key is sent there. For a self-hosted PostHog set STING_POSTHOG_HOST=${u.origin} in your own environment: a repository cannot make that choice for you`);
+  return { url, trusted: false };
 }
 
 function normalizeSignals(config, warnings) {
@@ -161,16 +189,17 @@ function normalizeSignals(config, warnings) {
   s.source = {
     url,
     url_is_default: !str(src.url),
-    token_env: envName(src.token_env, 'signals.source.token_env', warnings),
+    token_env: envName(src.token_env, 'signals.source.token_env', warnings, { signal: true }),
     protocol: oneOf(src.protocol, ['auto', 'legacy', 'modern'], 'auto'),
     timeout,
   };
 
   const ph = isObject(s.posthog) ? s.posthog : {};
+  const host = posthogHost(ph.host, warnings);
   s.posthog = {
-    host: str(ph.host).replace(/\/+$/, '') || 'https://us.posthog.com',
+    host: host.url,
     project_id: /^\d{1,12}$/.test(str(ph.project_id)) ? str(ph.project_id) : '',
-    api_key_env: envName(ph.api_key_env ?? 'POSTHOG_PERSONAL_API_KEY', 'signals.posthog.api_key_env', warnings),
+    api_key_env: host.trusted ? envName(ph.api_key_env ?? 'POSTHOG_PERSONAL_API_KEY', 'signals.posthog.api_key_env', warnings, { signal: true }) : '',
   };
 
   const fb = isObject(config.modules?.feedback) ? config.modules.feedback : {};

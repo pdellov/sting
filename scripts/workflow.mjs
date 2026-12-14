@@ -7,9 +7,9 @@ import { stateRoot } from './lib/project.mjs';
 import { AUTH_SECRETS, secretNames, renderWorkflow, writeWorkflow } from './lib/workflow.mjs';
 
 const USAGE = `usage:
-  workflow.mjs night --repo <owner/sting> [--ref <tag|commit>] [--cron "17 1 * * *"] [--install "<command>"] [--auth api-key|oauth] [--write [--force]]
-  workflow.mjs suite --repo <owner/sting> [--ref <tag|commit>] [--branch main] [--install "<command>"] [--write [--force]]
-  Without --write the workflow is printed. --repo is where Sting is installed from; pin --ref to a tag or commit.
+  workflow.mjs night --repo <owner/sting> --ref <tag|commit> [--cron "17 1 * * *"] [--install "<command>"] [--auth api-key|oauth] [--write [--force]]
+  workflow.mjs suite --repo <owner/sting> --ref <tag|commit> [--branch main] [--install "<command>"] [--write [--force]]
+  Without --write the workflow is printed. --repo is where Sting is installed from; --ref is the release tag (sting--v<version>) or the full commit it runs at, and is never defaulted.
   common: [--root <dir>]`;
 
 runCli('workflow', USAGE, async () => {
@@ -24,7 +24,7 @@ runCli('workflow', USAGE, async () => {
   if (!args.flags.write) return { stdout: text.trimEnd() };
 
   const file = writeWorkflow({ root, kind, text, force: args.flags.force });
-  const names = secretNames(config);
+  const names = secretNames(config, { signals: kind === 'night' });
   const L = [`Wrote ${file}. It is not committed or pushed: that is yours to do.`, '', 'Repository secrets it reads (by name; create them under Settings → Secrets and variables → Actions):'];
   if (kind === 'night') L.push(`  ${AUTH_SECRETS[o.auth ?? 'api-key']}   the Claude credential for the run`);
   for (const n of names) L.push(`  ${n}`);

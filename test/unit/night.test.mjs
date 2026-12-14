@@ -406,6 +406,42 @@ describe('night: the workflow file and the settings behind it', () => {
     assert.doesNotMatch(text, /ANTHROPIC_API_KEY/);
   });
 
+  it('has to be told which Sting version to run, and never takes the newest by itself', () => {
+    for (const ref of [undefined, '']) assert.throws(() => renderWorkflow({ ...base, ref }), /--ref/);
+    assert.throws(() => renderWorkflow({ ...base, kind: 'suite', ref: undefined }), /--ref/);
+  });
+
+  it('gives each step only the secrets it needs: none to the ones that install dependencies', () => {
+    const text = renderWorkflow(base);
+    const [head, steps] = text.split('\n    steps:\n');
+    assert.doesNotMatch(head.replace(/GH_TOKEN:.*\n/, ''), /secrets\./, 'the job-level environment holds no secret but the GitHub token');
+    const step = (name) => steps.split(/\n {6}- /).find((s) => s.startsWith(`name: ${name}`)) ?? assert.fail(`no step "${name}"`);
+    const triage = step('Triage');
+    for (const n of ['ANTHROPIC_API_KEY', 'STING_ADMIN', 'STING_SIGNALS_TOKEN']) assert.match(triage, new RegExp(`${n}: \\$\\{\\{ secrets\\.${n} \\}\\}`), n);
+    const fixes = step('Build the approved fixes');
+    for (const n of ['ANTHROPIC_API_KEY', 'STING_ADMIN']) assert.match(fixes, new RegExp(`${n}: \\$\\{\\{ secrets\\.${n} \\}\\}`), n);
+    assert.doesNotMatch(fixes, /STING_SIGNALS_TOKEN/, 'building a fix never needs the signal token');
+    for (const name of ['Install the project', 'Install the Playwright browser and Claude Code', 'Plan the night', 'Open the proposals pull request', 'Summary']) assert.doesNotMatch(step(name), /secrets\./, name);
+  });
+
+  it('installs the Claude Code release named in the file, not the newest, and fills every placeholder', () => {
+    const text = renderWorkflow(base);
+    assert.match(text, /CLAUDE_CODE_VERSION: \d+\.\d+\.\d+ /);
+    assert.match(text, /npm install -g "@anthropic-ai\/claude-code@\$\{CLAUDE_CODE_VERSION\}"/);
+    assert.doesNotMatch(text, /@latest/);
+    assert.doesNotMatch(text, /__[A-Z_]+__/);
+  });
+
+  it('gives the pull-request check the test users and nothing else, and keeps its report folder', () => {
+    const { config: full } = loadConfig(tmpProject({ config: 'language: en\napp:\n  test_users:\n    admin: STING_ADMIN\nsignals:\n  feedback: module\n  replay: posthog\n  source:\n    token_env: STING_SIGNALS_TOKEN\n  posthog:\n    project_id: "1"\n' }));
+    const text = renderWorkflow({ ...base, config: full, kind: 'suite' });
+    assert.match(text, /STING_ADMIN: \$\{\{ secrets\.STING_ADMIN \}\}/);
+    assert.doesNotMatch(text, /STING_SIGNALS_TOKEN|POSTHOG_PERSONAL_API_KEY|ANTHROPIC/);
+    assert.doesNotMatch(text.split('\n    steps:\n')[0], /secrets\./, 'nothing secret in the job-level environment');
+    assert.match(text, /include-hidden-files: true/, 'the report folder starts with a dot, and hidden files are left out otherwise');
+    assert.doesNotMatch(text, /__[A-Z_]+__/);
+  });
+
   it('keeps night mode switched off by default, and its settings out of reach of an agent', () => {
     assert.deepEqual(loadConfig(tmpProject()).config.nightly, { enabled: false, max_prs: 3 });
     assert.deepEqual(loadConfig(tmpProject({ config: 'nightly:\n  enabled: "true"\n  max_prs: 99\n' })).config.nightly, { enabled: true, max_prs: 3 });

@@ -82,7 +82,7 @@ export function realpathLoose(p) {
   let cur = resolve(p);
   for (;;) {
     try {
-      const real = realpathSync(cur);
+      const real = realpathSync.native(cur);
       return tail.length ? join(real, ...tail.reverse()) : real;
     } catch {
       const parent = dirname(cur);

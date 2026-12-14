@@ -83,7 +83,7 @@ It is what turns "this happened 12 times" into "12 times in 400 sessions", which
 
 ## 3. One endpoint, who sees what
 
-Sting reads every enabled module from **one MCP endpoint**: `signals.source.url` in `.sting/config.yml` (default: the app URL plus `/mcp`), over Streamable HTTP. It sends `Authorization: Bearer <token>`, where the token is read from the environment variable named by `signals.source.token_env`. The config holds only the variable's name.
+Sting reads every enabled module from **one MCP endpoint**: `signals.source.url` in `.sting/config.yml` (default: the app URL plus `/mcp`), over Streamable HTTP. It sends `Authorization: Bearer <token>`, where the token is read from the environment variable named by `signals.source.token_env`. The config holds only the variable's name, which has to start with `STING_` or `POSTHOG_`, so that a repository you cloned cannot make Sting send another variable of yours to its endpoint.
 
 Two ways to host it:
 

@@ -1,6 +1,6 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { AUTO_ID_RE, PUBLISH_ID_RE, autoApprovalId, consumeApprovals, hasOpenApproval, hasOpenItemApproval, isOpen, loadApprovals, recordApprovals } from './approvals.mjs';
+import { AUTO_ID_RE, ITEM_ID_RE, PUBLISH_ID_RE, autoApprovalId, consumeApprovals, hasOpenApproval, hasOpenItemApproval, isOpen, loadApprovals, recordApprovals } from './approvals.mjs';
 import { parseFrontmatter, stringifyFrontmatter } from './frontmatter.mjs';
 import { paths } from './project.mjs';
 import { areaCriticality, scoreOpportunity } from './score.mjs';
@@ -626,7 +626,7 @@ export function nextItem(items) {
 }
 
 /** Approved autonomous fixes no worker has taken yet, best first. */
-export const queuedAutoFixes = (items) => rankItems(items.filter((i) => i.status === 'approved' && i.type === 'fix' && i.autonomy === 'auto'));
+export const queuedAutoFixes = (items) => rankItems(items.filter((i) => i.status === 'approved' && i.type === 'fix' && i.autonomy === 'auto' && ITEM_ID_RE.test(i.id)));
 
 export function queueCounts(items) {
   const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));

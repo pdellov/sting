@@ -121,11 +121,11 @@ describe('fetching from the app', () => {
 });
 
 describe('fetching from PostHog', () => {
-  const phConfig = (ph, yaml = '') => loadConfig(tmpProject({ config: `signals:\n  replay: posthog\n  posthog:\n    host: "${ph.host}"\n    project_id: 42\n    api_key_env: PH_KEY\n${yaml}` })).config;
+  const phConfig = (ph, yaml = '') => loadConfig(tmpProject({ config: `signals:\n  replay: posthog\n  posthog:\n    host: "${ph.host}"\n    project_id: 42\n    api_key_env: STING_PH_KEY\n${yaml}` })).config;
 
   it('turns aggregated rows into friction records, reading columns by position', async () => {
     const ph = track(await startMockPosthog());
-    const r = await fetchSignals({ config: phConfig(ph), env: { PH_KEY: ph.key } });
+    const r = await fetchSignals({ config: phConfig(ph), env: { STING_PH_KEY: ph.key } });
     assert.deepEqual(r.errors, {});
     const byId = Object.fromEntries(r.records.map((x) => [x.id, x]));
     assert.equal(byId['posthog:rageclick:/recipes'].count, 12);
@@ -145,23 +145,23 @@ describe('fetching from PostHog', () => {
     const ph = track(await startMockPosthog());
     const noProject = loadConfig(tmpProject({ config: `signals:\n  replay: posthog\n  posthog:\n    host: "${ph.host}"\n` })).config;
     assert.match((await fetchSignals({ config: noProject })).errors.posthog, /project_id/);
-    assert.match((await fetchSignals({ config: phConfig(ph), env: {} })).errors.posthog, /PH_KEY is not set/);
-    assert.match((await fetchSignals({ config: phConfig(ph), env: { PH_KEY: 'wrong' } })).errors.posthog, /rejected the API key.*Query Read/);
+    assert.match((await fetchSignals({ config: phConfig(ph), env: {} })).errors.posthog, /STING_PH_KEY is not set/);
+    assert.match((await fetchSignals({ config: phConfig(ph), env: { STING_PH_KEY: 'wrong' } })).errors.posthog, /rejected the API key.*Query Read/);
   });
 
   it('skips rows it does not understand', async () => {
     const ph = track(await startMockPosthog({ rows: [['$rageclick', '/a', 2, 1, '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z'], ['$other', '/a', 1, 1, 'x', 'y'], 'junk', ['short']] }));
-    const r = await fetchSignals({ config: phConfig(ph), env: { PH_KEY: ph.key } });
+    const r = await fetchSignals({ config: phConfig(ph), env: { STING_PH_KEY: ph.key } });
     assert.deepEqual(r.records.map((x) => x.id), ['posthog:rageclick:/a']);
   });
 
   it('says so when every row is in a shape it cannot read, instead of showing no friction', async () => {
     const asObjects = [{ event: '$rageclick', path: '/a', n: 2 }, { event: '$exception', path: '/b', n: 1 }];
     const ph = track(await startMockPosthog({ rows: asObjects }));
-    const r = await fetchSignals({ config: phConfig(ph), env: { PH_KEY: ph.key } });
+    const r = await fetchSignals({ config: phConfig(ph), env: { STING_PH_KEY: ph.key } });
     assert.match(r.errors.posthog, /rows Sting cannot read/);
     const empty = track(await startMockPosthog({ rows: [] }));
-    assert.deepEqual((await fetchSignals({ config: phConfig(empty), env: { PH_KEY: empty.key } })).errors, {}, 'an empty result is simply no friction');
+    assert.deepEqual((await fetchSignals({ config: phConfig(empty), env: { STING_PH_KEY: empty.key } })).errors, {}, 'an empty result is simply no friction');
   });
 
   it('builds a query from a validated timestamp only', () => {

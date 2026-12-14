@@ -19,13 +19,18 @@ const CRON_RE = /^[0-9*,/-]+ [0-9*,/-]+ [0-9*,/-]+ [0-9*,/A-Za-z-]+ [0-9*,/A-Za-
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 export const AUTH_SECRETS = { 'api-key': 'ANTHROPIC_API_KEY', oauth: 'CLAUDE_CODE_OAUTH_TOKEN' };
+/** The Claude Code release night mode installs on the CI machine: the one it was tested with, raised on purpose and never "latest". */
+export const CLAUDE_CODE_VERSION = '2.1.335';
 
-/** The environment variables the app's tests and the signal sources read, by name: each becomes a repository secret of the same name. */
-export function secretNames(config) {
+/**
+ * The environment variables the app's tests and the signal sources read, by name: each becomes a repository secret of the same name.
+ * `signals: false` leaves out the ones only the signal sources read (building a fix and the check on pull requests never need them).
+ */
+export function secretNames(config, { signals = true } = {}) {
   const names = new Set();
   for (const v of Object.values(config.app.test_users ?? {})) if (ENV_NAME_RE.test(String(v))) names.add(String(v));
-  if (config.signals.source.token_env) names.add(config.signals.source.token_env);
-  if (config.signals.replay === 'posthog' && config.signals.posthog.api_key_env) names.add(config.signals.posthog.api_key_env);
+  if (signals && config.signals.source.token_env) names.add(config.signals.source.token_env);
+  if (signals && config.signals.replay === 'posthog' && config.signals.posthog.api_key_env) names.add(config.signals.posthog.api_key_env);
   return [...names];
 }
 
@@ -38,18 +43,22 @@ export function defaultInstall(root) {
   return has('package.json') ? 'npm install' : '';
 }
 
-const secretLine = (name) => `      ${name}: \${{ secrets.${name} }}`;
-const fill = (text, marker, lines, whenEmpty) => text.replace(new RegExp(`^( *)# ${marker}[ \\t]*$`, 'm'), (_m, indent) => (lines.length ? lines.join('\n') : `${indent}# ${whenEmpty}`));
+const secretLine = (name) => `${name}: \${{ secrets.${name} }}`;
+/** Replace the comment line `# MARKER` by `lines`, each at the comment's own indentation (or by a note when there are none). */
+const fill = (text, marker, lines, whenEmpty) => text.replace(new RegExp(`^( *)# ${marker}[ \\t]*$`, 'gm'), (_m, indent) => (lines.length ? lines.map((l) => `${indent}${l}`).join('\n') : `${indent}# ${whenEmpty}`));
+/** The `env:` of one step: the secrets that step needs and no others, so that installing dependencies never runs next to them. */
+const stepEnv = (names) => (names.length ? ['env:', ...names.map((n) => `  ${secretLine(n)}`)] : []);
 
 /**
  * The workflow text for `kind` (`night` or `suite`). Every value is checked before it is written into a file that a CI
  * machine runs; a bad one is an error that says what is wrong, not something to be quoted around.
  */
-export function renderWorkflow({ kind, config, root, repo, ref = 'main', cron = '17 1 * * *', install, branch = 'main', auth = 'api-key' }) {
+export function renderWorkflow({ kind, config, root, repo, ref, cron = '17 1 * * *', install, branch = 'main', auth = 'api-key' }) {
   const spec = WORKFLOWS[kind];
   if (!spec) throw new QueueError('the workflow is night or suite');
   if (!REPO_RE.test(String(repo ?? ''))) throw new QueueError('say where Sting is installed from, as owner/repository (--repo)');
-  if (!REF_RE.test(ref) || ref.includes('..')) throw new QueueError('the Sting version to use (--ref) is a tag, branch or commit: letters, digits, . _ - /');
+  if (!ref) throw new QueueError('say which Sting version the workflow runs (--ref): a release tag such as sting--v0.4.0 or, strictest, a full commit. It is never picked for you, because what it names runs with your secrets');
+  if (!REF_RE.test(ref) || ref.includes('..')) throw new QueueError('the Sting version to use (--ref) is a tag or a commit: letters, digits, . _ - /');
   if (/^[0-9a-f]{7,39}$/.test(ref)) throw new QueueError('a commit is given in full, as its 40 characters (a short one cannot be fetched): or use a tag (--ref)');
   if (!REF_RE.test(branch) || branch.includes('..')) throw new QueueError('the release branch (--branch) is a branch name: letters, digits, . _ - /');
   if (kind === 'night' && !CRON_RE.test(cron)) throw new QueueError('the schedule (--cron) is five cron fields, for example "17 1 * * *" (UTC)');
@@ -61,9 +70,11 @@ export function renderWorkflow({ kind, config, root, repo, ref = 'main', cron = 
   if (how.length > 300 || /[\r\n]/.test(how) || how.includes('${{')) throw new QueueError('the install command (--install) is one line of at most 300 characters, without ${{ }}');
 
   let text = readFileSync(join(TEMPLATES, spec.template), 'utf8');
-  text = text.replaceAll('__REPO__', () => repo).replaceAll('__REF__', () => ref).replaceAll('__BRANCH__', () => branch).replaceAll('__CRON__', () => cron).replaceAll('__INSTALL__', () => how);
-  text = fill(text, '__AUTH__', kind === 'night' ? [secretLine(AUTH_SECRETS[auth])] : [], 'no Claude credential is needed here');
-  text = fill(text, '__SECRETS__', secretNames(config).map(secretLine), 'the app needs no secrets here (set app.test_users in .sting/config.yml if its tests sign in)');
+  text = text.replaceAll('__REPO__', () => repo).replaceAll('__REF__', () => ref).replaceAll('__BRANCH__', () => branch).replaceAll('__CRON__', () => cron).replaceAll('__INSTALL__', () => how).replaceAll('__CLAUDE__', () => CLAUDE_CODE_VERSION);
+  const claude = kind === 'night' ? [AUTH_SECRETS[auth]] : [];
+  text = fill(text, '__TRIAGE_ENV__', stepEnv([...claude, ...secretNames(config)]), 'no secrets');
+  text = fill(text, '__FIX_ENV__', [...claude, ...secretNames(config, { signals: false })].map(secretLine), 'no secrets');
+  text = fill(text, '__SUITE_ENV__', stepEnv(secretNames(config, { signals: false })), 'the app needs no secrets here (set app.test_users in .sting/config.yml if its tests sign in)');
   return text;
 }
 
