@@ -57,7 +57,7 @@ export function renderWorkflow({ kind, config, root, repo, ref, cron = '17 1 * *
   const spec = WORKFLOWS[kind];
   if (!spec) throw new QueueError('the workflow is night or suite');
   if (!REPO_RE.test(String(repo ?? ''))) throw new QueueError('say where Sting is installed from, as owner/repository (--repo)');
-  if (!ref) throw new QueueError('say which Sting version the workflow runs (--ref): a release tag such as sting--v0.4.0 or, strictest, a full commit. It is never picked for you, because what it names runs with your secrets');
+  if (!ref) throw new QueueError('say which Sting version the workflow runs (--ref): a release tag such as sting--v0.5.0 or, strictest, a full commit. It is never picked for you, because what it names runs with your secrets');
   if (!REF_RE.test(ref) || ref.includes('..')) throw new QueueError('the Sting version to use (--ref) is a tag or a commit: letters, digits, . _ - /');
   if (/^[0-9a-f]{7,39}$/.test(ref)) throw new QueueError('a commit is given in full, as its 40 characters (a short one cannot be fetched): or use a tag (--ref)');
   if (!REF_RE.test(branch) || branch.includes('..')) throw new QueueError('the release branch (--branch) is a branch name: letters, digits, . _ - /');

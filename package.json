@@ -1,6 +1,6 @@
 {
   "name": "sting",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Sting, a Claude Code plugin. This package.json only exists to run the plugin's own tests; the hook scripts use Node built-ins only.",
   "author": "Paolo Dello Vicario",

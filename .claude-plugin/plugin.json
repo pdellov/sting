@@ -1,7 +1,7 @@
 {
   "name": "sting",
   "displayName": "Sting",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A quality gate and context layer for Claude Code: user stories drawn from your prompts, Playwright tests that must pass before the agent can finish, a repo-local memory of pitfalls and decisions, user signals turned into approved work, fixes built on their own in separate worktrees (or overnight on GitHub) as pull requests, and a check after each release that they worked.",
   "author": {
     "name": "Paolo Dello Vicario"
