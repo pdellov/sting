@@ -17,7 +17,7 @@ Hard rules:
 
 ## 0. Look first
 
-Find the server (framework or SDK, where tools are registered, how callers are authenticated, how errors are returned) and the app's storage and migration tool. If `signals.mcp_intents` is already `module`, offer to run only the check and fill the gaps.
+Find the server (framework or SDK, where tools are registered, how callers are authenticated, how errors are returned) and the app's storage and migration tool. If `signals.mcp_intents` is already `module`, offer to run only the check and fill the gaps. If it is `none` but the module is already in the server (an earlier run built it and stopped before the proof, for example `/sting:init` before the admin token was in the environment: `report_missing_capability` and the two list tools exist), do not build it again: go straight to section 4.
 
 ## 1. Ask
 
@@ -35,16 +35,17 @@ One `AskUserQuestion` call, recommended option first:
 
 ## 3. Configure Sting
 
-Edit `.sting/config.yml`, keeping its comments: `signals.mcp_intents: module`, `signals.source.url` if the endpoint is not `<app url>/mcp`, `signals.source.token_env: STING_ADMIN_TOKEN` (the name).
+Edit `.sting/config.yml`, keeping its comments, and **leave `signals.mcp_intents` at `none`**: section 4 switches it on once the check passes, so that Sting never tries to read a source that does not work yet. Write: `signals.source.url` if the endpoint is not `<app url>/mcp`, `signals.source.token_env: STING_ADMIN_TOKEN` (the name).
 
 **Approval first.** The endpoint and the variable name decide where the admin token is sent, so Sting's guard refuses to change `signals.source.url` and `signals.source.token_env` (and, for PostHog, `signals.posthog`) without the user's approval. Ask with one `AskUserQuestion` whose text lists the exact values you are about to write (the URL, the variable **name**) and contains `[sting:approve config]`, with the options `Approve` / `Change` / `Reject`; or ask them to type `/sting:approve config`. Make the edit in the same turn, because the approval covers one turn and only the settings you described. `signals.feedback`, `signals.mcp_intents`, `signals.replay` and `modules.*` need no approval.
 
-## 4. Prove it
+## 4. Prove it, then switch it on
 
-1. Ask the user to put a token in the environment of the shell that starts the app and of the one that runs Claude Code, the same value in both (you never see it), and to restart both.
-2. `node "${CLAUDE_PLUGIN_ROOT}/scripts/signals.mjs" check` must end with `Result: OK`. A warning that lists tools without a `context` argument means step 2.1 missed some: fix it. A warning about `since`/`until` or `sessions_count` means that fixes for these signals can only be checked by the release test, not by what users do afterwards: say so, and add the missing piece if the user wants that measure.
-3. Make one real call to `report_missing_capability` the way an app user's assistant would (through the project's MCP client or SDK in a throw-away script, or ask the user to do it from their MCP client), with an intent such as "export my favourite recipes as a printable PDF". Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/signals.mjs" fetch`: a `missing_capabilities_list` record with that text must appear.
+1. Ask the user to put a token in the environment of the shell that starts the app and of the one that runs Claude Code, the same value in both (you never see it), and to restart both. If they cannot do it now (it takes a restart of Claude Code and of the app), stop here: the module is built but **stays off** (`signals.mcp_intents: none`). Say what is missing, and that `/sting:module-mcp-intents` picks up at this step once the token is in place.
+2. `node "${CLAUDE_PLUGIN_ROOT}/scripts/signals.mjs" check --enable mcp_intents` must end with `Result: OK` (it checks the module as if it were switched on, and changes nothing in the config). A warning that lists tools without a `context` argument means step 2.1 missed some: fix it. A warning about `since`/`until` or `sessions_count` means that fixes for these signals can only be checked by the release test, not by what users do afterwards: say so, and add the missing piece if the user wants that measure.
+3. **Only now switch it on**: set `signals.mcp_intents: module` in `.sting/config.yml` (no approval needed).
+4. Make one real call to `report_missing_capability` the way an app user's assistant would (through the project's MCP client or SDK in a throw-away script, or ask the user to do it from their MCP client), with an intent such as "export my favourite recipes as a printable PDF". Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/signals.mjs" fetch`: a `missing_capabilities_list` record with that text must appear. If it does not and you cannot fix it, set `signals.mcp_intents: none` again and say why.
 
 ## 5. Report
 
-List the files you added or changed, the environment variable the user has to set (its name only), the retention you set, and what to review by hand: that `context` text can carry personal data typed by a person, so the retention and the access to the list tools matter. The next step is `/sting:triage` once intents arrive.
+Say plainly whether the source is switched on or still off, and why. List the files you added or changed, the environment variable the user has to set (its name only), the retention you set, and what to review by hand: that `context` text can carry personal data typed by a person, so the retention and the access to the list tools matter. The next step is `/sting:triage` once intents arrive.
