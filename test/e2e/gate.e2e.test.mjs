@@ -292,6 +292,55 @@ describe('Sting gate, end to end', { skip: !HAVE_PLAYWRIGHT && 'run `npm install
     assert.ok(denied(guard(dir, 'Write', { file_path: join(dir, '.sting', 'cache', 'approvals.json'), content: '{}' })), 'the approvals file stays off limits even then');
   });
 
+  it('one batch question approves three stories; their three tests can then be written, pass, and the approvals are used up', () => {
+    const dir = fresh();
+    sessionStart(dir);
+    const stories = [
+      ['tasks-002', 'Whitespace-only title → error message, nothing added', "    await page.getByLabel('Task').fill('   ');\n    await page.getByRole('button', { name: 'Add' }).click();\n    await expect(page.getByRole('alert')).toHaveText('Task title is required');\n    await expect(page.getByTestId('task')).toHaveCount(0);"],
+      ['tasks-003', 'A valid title → the task appears in the list', "    await page.getByLabel('Task').fill('Write report');\n    await page.getByRole('button', { name: 'Add' }).click();\n    await expect(page.getByTestId('task')).toHaveText('Write report');"],
+      ['tasks-004', 'After a task is added → the empty state is gone', "    await page.getByLabel('Task').fill('Write report');\n    await page.getByRole('button', { name: 'Add' }).click();\n    await expect(page.getByTestId('task')).toHaveCount(1);\n    await expect(page.getByText('No tasks yet')).toBeHidden();"],
+    ];
+    const ids = stories.map(([id]) => id);
+    const storyFile = ([id, criterion]) => `---\nid: ${id}\narea: /tasks\norigin: prompt\nstatus: approved\ncritical: false\nprod_safe: false\ntest: tests/sting/${id}.spec.ts\npatterns: []\ncreated: 2026-12-14\n---\nAs a member I want ${id}.\n\n## Criteria\n- ${criterion}\n`;
+    const specFile = ([id, criterion, body]) => `// Story: .sting/stories/tasks/${id}.md\nimport { test, expect } from './_sting';\n\ntest.describe('${id} · /tasks', () => {\n  test.beforeEach(async ({ page }) => {\n    await page.goto('/tasks');\n  });\n\n  test('${criterion}', async ({ page }) => {\n${body}\n  });\n});\n`;
+    const writes = () => stories.flatMap((s) => [
+      { file_path: join(dir, '.sting', 'stories', 'tasks', `${s[0]}.md`), content: storyFile(s) },
+      { file_path: join(dir, 'tests', 'sting', `${s[0]}.spec.ts`), content: specFile(s) },
+    ]);
+
+    for (const w of writes()) assert.ok(denied(guard(dir, 'Write', w)), `before the answer: ${w.file_path}`);
+
+    // The agent shows the three stories in the chat, then asks once. The person answers "Approve all".
+    const question = `Save these 3 stories and generate their tests? [sting:approve ${ids.join(' ')}]`;
+    const answered = hook(dir, 'record-approval.mjs', {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'AskUserQuestion',
+      tool_input: { questions: [{ question, header: 'Approve', multiSelect: false, options: ['Approve all', 'Choose one by one', 'Change', 'Reject all'].map((label) => ({ label, description: 'x' })) }] },
+      tool_response: { answers: { [question]: 'Approve all' } },
+    });
+    assert.match(answered.json.hookSpecificOutput.additionalContext, /write the stories tasks-002, tasks-003, tasks-004/);
+    for (const id of ids) assert.ok(approvals(dir)[id] && !approvals(dir)[id].consumed_at, `${id} is open`);
+    assert.equal(approvals(dir)['tasks-001'], undefined, 'nothing else was approved');
+
+    // The agent writes the three stories and generates the three tests.
+    for (const w of writes()) {
+      assert.ok(!denied(guard(dir, 'Write', w)), `after the answer: ${w.file_path}`);
+      writeFileSync(w.file_path, w.content);
+    }
+    const run = spawnSync(process.execPath, [join(SCRIPTS, 'run-gate.mjs'), '--stories', ids.join(',')], { cwd: dir, encoding: 'utf8', timeout: 170_000 });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout + run.stderr, /3 tests|3 passed|green/i);
+
+    // The next time the gate runs these stories green, the approvals are used up, and the stories are locked again.
+    const stopped = stop(dir);
+    assert.equal(stopped.code, 0, stopped.stderr);
+    for (const id of ids) assert.ok(approvals(dir)[id].consumed_at, `${id} is used up`);
+    for (const [id] of stories) {
+      assert.ok(denied(guard(dir, 'Write', { file_path: join(dir, 'tests', 'sting', `${id}.spec.ts`), content: '// gutted' })), `${id}: its test is locked again`);
+      assert.ok(denied(guard(dir, 'Edit', { file_path: join(dir, '.sting', 'stories', 'tasks', `${id}.md`), old_string: 'status: approved', new_string: 'status: retired' })), `${id}: its status is locked again`);
+    }
+  });
+
   it('guard: a path that reaches a protected file through ../ or a symlinked root is still caught', () => {
     const dir = fresh();
     assert.ok(denied(guard(dir, 'Write', { file_path: join(dir, 'app', '..', 'tests', 'sting', 'tasks-001.spec.ts'), content: 'x' })));

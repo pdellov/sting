@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { extractAnswers, idsFromMarker, readApprovals } from '../../scripts/lib/answers.mjs';
+import { extractAnswers, idsFromMarker, MAX_BATCH, readApprovals } from '../../scripts/lib/answers.mjs';
 
 const Q1 = 'Save story tasks-012 and generate its test? [sting:approve tasks-012]';
 const Q2 = 'Save story tasks-013 and generate its test? [sting:approve tasks-013]';
@@ -84,5 +84,76 @@ describe('extracting the answer from tool_response', () => {
     assert.deepEqual(extractAnswers(input(Q1), { answers: { [Q1]: 'Approve' } }).shape, { type: 'object', keys: ['answers'], source: 'answers-object' });
     assert.equal(extractAnswers(input(Q1), `x "${Q1}"="Approve"`).shape.source, 'response-text');
     assert.equal(extractAnswers(input(Q1), 'nothing').shape.source, 'none');
+  });
+});
+
+describe('approving several stories with one question', () => {
+  const nums = (n, from = 1) => Array.from({ length: n }, (_, i) => `tasks-${String(from + i).padStart(3, '0')}`);
+  const items = (n) => Array.from({ length: n }, (_, i) => `fix-20261213-${i + 1}`);
+  const question = (list) => `Save these ${list.length} stories and generate their tests? [sting:approve ${list.join(' ')}]`;
+  const batch = (list) => {
+    const q = question(list);
+    return { q, input: { questions: [{ question: q, header: 'Approve', multiSelect: false, options: ['Approve all', 'Choose one by one', 'Change', 'Reject all'].map((label) => ({ label })) }] } };
+  };
+  const answer = (list, label) => {
+    const { q, input } = batch(list);
+    return read(input, { answers: { [q]: label } });
+  };
+
+  it('"Approve all" approves every story the marker names', () => {
+    const r = answer(nums(3), 'Approve all');
+    assert.deepEqual(r.approved.map((a) => a.ids), [['tasks-001', 'tasks-002', 'tasks-003']]);
+    assert.deepEqual([r.declined.length, r.unreadable.length, r.tooMany.length], [0, 0, 0]);
+  });
+
+  it('matches "Approve all" exactly, the way it matches "Approve"', () => {
+    for (const label of ['Approve all', 'approve all', ' APPROVE ALL ', 'Approve all.']) assert.equal(answer(nums(3), label).approved.length, 1, label);
+    for (const label of ['Approve all of them', 'Approve allow', 'Approve none', 'Do not approve all', 'Approve all but tasks-003', 'Approve  all', 'All']) {
+      assert.equal(answer(nums(3), label).approved.length, 0, label);
+    }
+  });
+
+  it('a declined batch approves none of its stories', () => {
+    for (const label of ['Choose one by one', 'Change', 'Reject all']) {
+      const r = answer(nums(3), label);
+      assert.equal(r.approved.length, 0, label);
+      assert.deepEqual(r.declined.map((d) => d.ids.length), [3], label);
+    }
+  });
+
+  it('a batch whose answer cannot be read approves nothing and keeps all its ids for the typed fallback', () => {
+    const { input } = batch(nums(3));
+    for (const response of [undefined, null, '', {}, 'User dismissed the question']) {
+      const r = read(input, response);
+      assert.equal(r.approved.length, 0);
+      assert.deepEqual(r.unreadable.map((u) => u.ids), [['tasks-001', 'tasks-002', 'tasks-003']]);
+    }
+  });
+
+  it('the answer to one batch does not approve another', () => {
+    const first = batch(nums(2));
+    const second = batch(nums(2, 3));
+    const input = { questions: [...first.input.questions, ...second.input.questions] };
+    const r = read(input, { answers: { [first.q]: 'Approve all', [second.q]: 'Choose one by one' } });
+    assert.deepEqual(r.approved.map((a) => a.ids), [['tasks-001', 'tasks-002']]);
+    assert.deepEqual(r.declined.map((a) => a.ids), [['tasks-003', 'tasks-004']]);
+  });
+
+  it(`holds at most ${MAX_BATCH} stories: more are never approved, whatever the answer`, () => {
+    assert.equal(MAX_BATCH, 8);
+    assert.equal(answer(nums(8), 'Approve all').approved.length, 1, 'eight are fine');
+    for (const label of ['Approve all', 'Approve']) {
+      const r = answer(nums(9), label);
+      assert.equal(r.approved.length, 0, label);
+      assert.deepEqual(r.tooMany.map((t) => [t.ids.length, t.kind]), [[9, 'story']], label);
+    }
+  });
+
+  it('counts each kind of id on its own: five proposals with their five stories are one batch, nine work items are not', () => {
+    assert.equal(answer([...items(5), ...nums(5)], 'Approve all').approved.length, 1);
+    assert.equal(answer(items(8), 'Approve all').approved.length, 1);
+    const r = answer(items(9), 'Approve all');
+    assert.equal(r.approved.length, 0);
+    assert.equal(r.tooMany[0].kind, 'item');
   });
 });

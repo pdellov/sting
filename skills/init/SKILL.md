@@ -71,7 +71,7 @@ Show the drafts in chat, grouped by area.
 
 ## 8. Get approval, in batches
 
-Ask with `AskUserQuestion`, at most 4 stories per call, using the exact protocol of the `sting:write-stories` skill (step 4): one question per story, the marker `[sting:approve <id>]` at the end of the question text, options `Approve` / `Change` / `Reject`. Revise any that get `Change`.
+Show every draft in full in the chat first, grouped by area (step 7). Then ask with `AskUserQuestion`, using the exact protocol of the `sting:write-stories` skill (step 4): one question for up to 8 stories, with one marker `[sting:approve <id> <id> ...]` that names them all, and the options `Approve all` / `Choose one by one` / `Change` / `Reject all`. With more than 8 stories, ask one question per group of areas (several questions in one call, at most 4 per call). `Choose one by one` falls back to one question per story, as in that skill. Revise any draft the user asks to change, and show it again.
 If Sting reports it could not read an answer, ask the user to type `/sting:approve <ids>` instead.
 
 For the approved stories only:

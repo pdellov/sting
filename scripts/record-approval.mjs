@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Records the user's approvals. Two entry points, both human-only:
-//   PostToolUse (AskUserQuestion)  the user answered "Approve" to a question marked [sting:approve <id>]
+//   PostToolUse (AskUserQuestion)  the user answered "Approve" (or "Approve all") to a question marked [sting:approve <id> ...]
 //   UserPromptSubmit               the user typed  /sting:approve <id> [<id> ...]   (fallback path)
 // Nothing here is reachable by the agent: it cannot answer its own question, and guard.mjs blocks
 // writes to .sting/cache/approvals.json.
 import { join } from 'node:path';
-import { extractAnswers, readApprovals } from './lib/answers.mjs';
+import { extractAnswers, MAX_BATCH, readApprovals } from './lib/answers.mjs';
 import { AUTO_ID_RE, CONFIG_APPROVAL, isApprovalId, isStoryApprovalId, ITEM_ID_RE, PUBLISH_ID_RE, recordApprovals } from './lib/approvals.mjs';
 import { contextOutput, finish, readPayload } from './lib/io.mjs';
 import { findProjectRoot, paths } from './lib/project.mjs';
@@ -29,7 +29,8 @@ else {
 function approvalNote(ids, what) {
   const lines = [`Sting recorded the user's ${what} for: ${ids.join(', ')}.`];
   const stories = ids.filter(isStoryApprovalId);
-  if (stories.length) lines.push(`You may now write the story ${stories.join(', ')}, its test and its baselines.`);
+  if (stories.length === 1) lines.push(`You may now write the story ${stories[0]}, its test and its baselines.`);
+  else if (stories.length > 1) lines.push(`You may now write the stories ${stories.join(', ')}, their tests and their baselines.`);
   if (ids.includes(CONFIG_APPROVAL)) lines.push('You may now change the protected settings in .sting/config.yml that the user was asked about, in this turn only, and nothing else in them.');
   if (ids.some((id) => ITEM_ID_RE.test(id))) lines.push('A work item is approved only by running `queue.mjs approve <id>`; the approval alone does not change the item.');
   for (const id of ids.filter((i) => AUTO_ID_RE.test(i))) lines.push(`The user agreed that ${AUTO_ID_RE.exec(id)[1]} may be built on its own, in a worktree, ending in a pull request that nobody merges for them. Record it with \`queue.mjs autonomy ${AUTO_ID_RE.exec(id)[1]} auto\`; the approval alone changes nothing.`);
@@ -39,8 +40,8 @@ function approvalNote(ids, what) {
 
 function fromQuestion(root, p) {
   const { answers, shape } = extractAnswers(p.tool_input, p.tool_response);
-  const { approved, declined, unreadable } = readApprovals(p.tool_input, answers);
-  if (!approved.length && !declined.length && !unreadable.length) return finish(); // not a Sting question
+  const { approved, declined, unreadable, tooMany } = readApprovals(p.tool_input, answers);
+  if (!approved.length && !declined.length && !unreadable.length && !tooMany.length) return finish(); // not a Sting question
 
   // Verification aid for the unverified part of the contract: what did PostToolUse actually carry?
   const raw = unreadable.length ? JSON.stringify(p.tool_response ?? null).slice(0, 4000) : undefined;
@@ -51,6 +52,7 @@ function fromQuestion(root, p) {
     approved: approved.map((a) => a.ids),
     declined: declined.map((d) => d.ids),
     unreadable: unreadable.map((u) => u.ids),
+    too_many: tooMany.map((t) => t.ids),
     raw_tool_response: raw,
   });
 
@@ -65,7 +67,14 @@ function fromQuestion(root, p) {
     const un = unreadable.flatMap((u) => u.ids).join(', ');
     notes.push(`Sting could not read the user's answer for: ${un}, so NO approval was recorded. Do not write those stories or tests yet. Ask the user to type /sting:approve ${un} instead.`);
   }
+  // A batch the user did not want to approve in one go: the questions come one story at a time.
+  const oneByOne = declined.filter((d) => d.answer.some((l) => /^choose one by one\.?$/i.test(l))).flatMap((d) => d.ids);
+  if (oneByOne.length) notes.push(`The user chose to go through ${oneByOne.join(', ')} one by one. Nothing was recorded. Ask a separate question for each, with the single-story protocol (at most 4 questions per call).`);
+  if (tooMany.length) {
+    notes.push(`Sting recorded NOTHING for a question that named more than ${MAX_BATCH} ${tooMany[0].kind === 'story' ? 'stories' : 'ids'} at once (${tooMany.flatMap((t) => t.ids).join(', ')}): a person cannot review that many in one answer. Split them into questions of at most ${MAX_BATCH}, by area, and ask again.`);
+  }
   const user = [];
+  if (tooMany.length) user.push(`Sting: one question named more than ${MAX_BATCH} items, so nothing was recorded; it will be asked in smaller groups.`);
   if (ids.length) user.push(`Sting: approval recorded for ${ids.join(', ')}`);
   if (unreadable.length) user.push('Sting could not read your answer from the question result; type /sting:approve <id> to approve.');
   finish({

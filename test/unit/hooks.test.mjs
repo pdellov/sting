@@ -75,6 +75,63 @@ describe('record-approval: PostToolUse on AskUserQuestion', () => {
   });
 });
 
+describe('record-approval: one question for several stories', () => {
+  const ids = ['tasks-012', 'tasks-013', 'tasks-014'];
+  const BQ = `Save these 3 stories and generate their tests? [sting:approve ${ids.join(' ')}]`;
+  const batch = (response, question = BQ) => ({
+    hook_event_name: 'PostToolUse',
+    tool_name: 'AskUserQuestion',
+    tool_input: { questions: [{ question, header: 'Approve', multiSelect: false, options: ['Approve all', 'Choose one by one', 'Change', 'Reject all'].map((label) => ({ label, description: '' })) }] },
+    tool_response: response,
+  });
+  const open = (dir) => ids.filter((id) => hasOpenApproval(dir, id));
+
+  it('"Approve all" records every story, and says so to Claude and to the user', () => {
+    const dir = tmpProject();
+    const r = runHook(dir, 'record-approval.mjs', batch({ answers: { [BQ]: 'Approve all' } }));
+    assert.deepEqual(open(dir), ids);
+    assert.equal(loadApprovals(dir).approvals['tasks-013'].source, 'ask-user-question');
+    assert.match(r.json.hookSpecificOutput.additionalContext, /recorded the user's approval for: tasks-012, tasks-013, tasks-014/);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /write the stories tasks-012, tasks-013, tasks-014, their tests and their baselines/);
+    assert.match(r.json.systemMessage, /approval recorded for tasks-012, tasks-013, tasks-014/);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.sting/cache/approval-debug.json'), 'utf8')).approved, [ids]);
+  });
+
+  it('records nothing for Change or Reject all, and sends the questions one story at a time for "Choose one by one"', () => {
+    for (const label of ['Change', 'Reject all']) {
+      const dir = tmpProject();
+      const r = runHook(dir, 'record-approval.mjs', batch({ answers: { [BQ]: label } }));
+      assert.equal(r.stdout.trim(), '', label);
+      assert.deepEqual(open(dir), [], label);
+    }
+    const dir = tmpProject();
+    const r = runHook(dir, 'record-approval.mjs', batch({ answers: { [BQ]: 'Choose one by one' } }));
+    assert.deepEqual(open(dir), []);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /one by one.*Nothing was recorded.*separate question for each/s);
+  });
+
+  it('when the answer cannot be read, records nothing and offers one typed command for all of them', () => {
+    const dir = tmpProject();
+    const r = runHook(dir, 'record-approval.mjs', batch({ some: 'unexpected shape' }));
+    assert.deepEqual(open(dir), []);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /NO approval was recorded/);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /\/sting:approve tasks-012, tasks-013, tasks-014/);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.sting/cache/approval-debug.json'), 'utf8')).unreadable, [ids]);
+  });
+
+  it('records nothing for a question that names more than 8 stories, even when answered "Approve all"', () => {
+    const many = Array.from({ length: 9 }, (_, i) => `tasks-${String(i + 1).padStart(3, '0')}`);
+    const q = `Save these 9 stories and generate their tests? [sting:approve ${many.join(' ')}]`;
+    const dir = tmpProject();
+    const r = runHook(dir, 'record-approval.mjs', batch({ answers: { [q]: 'Approve all' } }, q));
+    assert.deepEqual(many.filter((id) => hasOpenApproval(dir, id)), []);
+    assert.equal(existsSync(join(dir, '.sting/cache/approvals.json')), false);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /recorded NOTHING.*more than 8 stories.*questions of at most 8, by area/s);
+    assert.match(r.json.systemMessage, /more than 8 items, so nothing was recorded/);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.sting/cache/approval-debug.json'), 'utf8')).too_many, [many]);
+  });
+});
+
 describe('record-approval: typed /sting:approve (UserPromptSubmit)', () => {
   const typed = (dir, prompt) => runHook(dir, 'record-approval.mjs', { hook_event_name: 'UserPromptSubmit', prompt });
 

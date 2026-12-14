@@ -1,10 +1,27 @@
-import { ID_RE } from './approvals.mjs';
+import { AUTO_ID_RE, CONFIG_APPROVAL, ID_RE, ITEM_ID_RE, isStoryApprovalId } from './approvals.mjs';
 
-// Approval protocol. The agent asks with AskUserQuestion, one question per story, and puts a marker
-// in the question text:  "Save story tasks-012 and generate its test? [sting:approve tasks-012]"
-// with options `Approve` / `Change` / `Reject`. Only an exact `Approve` answer counts. The question
-// text is visible to the human, so what they approve is what the marker names.
+// Approval protocol. The agent asks with AskUserQuestion and puts a marker in the question text.
+//   One story:   "Save story tasks-012 and generate its test? [sting:approve tasks-012]"
+//                options `Approve` / `Change` / `Reject`
+//   Several:     "Save these 3 stories and generate their tests? [sting:approve tasks-012 tasks-013 tasks-014]"
+//                options `Approve all` / `Choose one by one` / `Change` / `Reject all`
+// Only an exact `Approve` or `Approve all` answer counts. The question text is visible to the human, so what
+// they approve is what the marker names: the agent shows every story in the chat first, and one question
+// names at most MAX_BATCH ids of a kind, so that a person can really read what they are approving.
 export const MARKER_RE = /\[sting:approve\s+([^\]]+)\]/i;
+
+/** The most ids of one kind (stories, work items, ...) that one question may name. */
+export const MAX_BATCH = 8;
+
+const kindOf = (id) =>
+  isStoryApprovalId(id) ? 'story' : id === CONFIG_APPROVAL ? 'config' : ITEM_ID_RE.test(id) ? 'item' : AUTO_ID_RE.test(id) ? 'auto' : 'publish';
+
+/** The kind of id that a marker names more than MAX_BATCH times, or null. */
+export function oversizedKind(ids) {
+  const count = {};
+  for (const id of ids) count[kindOf(id)] = (count[kindOf(id)] ?? 0) + 1;
+  return Object.keys(count).find((kind) => count[kind] > MAX_BATCH) ?? null;
+}
 
 export function idsFromMarker(questionText) {
   const m = MARKER_RE.exec(String(questionText ?? ''));
@@ -30,7 +47,7 @@ function flattenText(v, depth = 0) {
   return '';
 }
 
-const isApprove = (labels) => labels.some((l) => /^approve\.?$/i.test(l));
+const isApprove = (labels) => labels.some((l) => /^approve(?: all)?\.?$/i.test(l));
 
 /**
  * The PostToolUse payload for AskUserQuestion is not documented, so read it defensively. Three places can
@@ -83,18 +100,27 @@ export function extractAnswers(toolInput, toolResponse) {
   return { answers, shape };
 }
 
-/** Which marked questions were answered `Approve`, which were not, and which could not be read. */
+/**
+ * Which marked questions were answered `Approve` or `Approve all`, which were not, which could not be read, and
+ * which named too many ids at once (those are never approved, whatever the answer: nothing is recorded).
+ */
 export function readApprovals(toolInput, answers) {
   const approved = [];
   const declined = [];
   const unreadable = [];
+  const tooMany = [];
   for (const q of Array.isArray(toolInput?.questions) ? toolInput.questions : []) {
     const ids = idsFromMarker(q.question);
     if (!ids.length) continue;
+    const big = oversizedKind(ids);
+    if (big) {
+      tooMany.push({ ids, kind: big, question: q.question });
+      continue;
+    }
     const labels = answers.get(q.question);
     if (!labels || !labels.length) unreadable.push({ ids, question: q.question });
     else if (isApprove(labels)) approved.push({ ids, question: q.question, answer: labels });
     else declined.push({ ids, question: q.question, answer: labels });
   }
-  return { approved, declined, unreadable };
+  return { approved, declined, unreadable, tooMany };
 }

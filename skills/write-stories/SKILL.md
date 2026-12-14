@@ -46,29 +46,41 @@ Follow the format of `${CLAUDE_PLUGIN_ROOT}/templates/story.md`.
 
 ## 3. Show the drafts
 
-In chat, show each story compactly: id, area, the sentence, and the criteria as a list. Mention which criteria came from bug patterns.
+In chat, show **every** story in full, before any question, so that the person sees exactly what they are about to approve: its id, area, the sentence, all its criteria as a list (say which came from bug patterns: those are the edge cases), and `critical` or `prod_safe` where set.
+A **change** to a story that is already approved is labelled `CHANGE` and shows the difference: the criteria removed or reworded and the ones added, before and after. Changes go in the same batch as new stories.
 
 ## 4. Ask for confirmation
 
-Use the `AskUserQuestion` tool, with **one question per story** (at most 4 per call; use several calls for more). Hooks read the answer, so follow this exactly:
+Use the `AskUserQuestion` tool. Hooks read the answer, so follow this exactly.
 
+**One story** → one question:
 - The question text ends with the marker `[sting:approve <id>]`, for example:
   `Save story tasks-012 and generate its test? [sting:approve tasks-012]`
-- `header`: `Approve`
-- `multiSelect`: `false`
-- Exactly these options, in this order:
+- `header`: `Approve`; `multiSelect`: `false`; exactly these options, in this order:
   1. `Approve`: "Save the story and generate its Playwright test"
   2. `Change`: "I want to change the criteria first"
   3. `Reject`: "Do not save this story"
 
-Only an answer of exactly `Approve` counts as approval. Never mark a story approved on any other basis, and never answer the question yourself.
+**Two or more stories drafted in the same turn** → ask **once**, after showing them all:
+- The question text says what will be saved, and ends with one marker that names every id, for example:
+  `Save these 3 stories and generate their tests? [sting:approve tasks-012 tasks-013 tasks-014]`
+  With changes: `Save 2 new stories and 1 change (tasks-005), and generate their tests? [sting:approve tasks-005 tasks-012 tasks-013]`.
+- `header`: `Approve`; `multiSelect`: `false`; exactly these options, in this order:
+  1. `Approve all`: "Save all of them and generate their Playwright tests"
+  2. `Choose one by one`: "I want to decide on each story separately"
+  3. `Change`: "I want to change something first"
+  4. `Reject all`: "Do not save any of them"
+- **At most 8 stories per question.** With more, group them by area and ask one question per group (several questions in one call are fine, at most 4 per call). Sting records nothing for a question that names more than 8.
+
+Only an answer of exactly `Approve` or `Approve all` counts as approval. Never mark a story approved on any other basis, and never answer the question yourself.
 
 ## 5. Act on the answers
 
-- **Approve** → the hook has recorded it (you will see a Sting message saying so). Write the story file with `status: approved`, then invoke the `sting:story-to-test` skill for it.
-- **Change** → ask what to change in plain text, revise the draft, show it again, and ask again with a new question.
-- **Reject** → do not save that story, and carry on with the request without it.
-- **Sting says it could not read the answer** → no approval was recorded. Do not write the story or its test. Ask the user to type `/sting:approve <id>` and wait for it.
+- **Approve / Approve all** → the hook has recorded it (you will see a Sting message saying so). Write each approved story file with `status: approved`, then invoke the `sting:story-to-test` skill for each.
+- **Choose one by one** → nothing was recorded. Ask again with one question per story, in the single-story form above (at most 4 per call), and act on each answer as it comes.
+- **Change** → ask what to change in plain text, revise the drafts, show them again in full (step 3), and ask again with a new question.
+- **Reject / Reject all** → do not save those stories, and carry on with the request without them.
+- **Sting says it could not read the answer** → no approval was recorded. Do not write the stories or their tests. Ask the user to type `/sting:approve <the ids>` (all of them) and wait for it.
 - **A write is rejected by the Sting guard** → there is no open approval for that story. Do not retry, rename files or use a shell to get around it. Tell the user what was blocked and why.
 
 ## 6. Build the feature

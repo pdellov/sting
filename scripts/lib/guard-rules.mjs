@@ -11,8 +11,8 @@ const deny = (reason) => ({ deny: reason });
 
 const needsApproval = (action, rel, id) =>
   `Sting guard: ${action} \`${rel}\` needs the user's approval of story \`${id}\`, and there is no open approval for it. Do not work around this. ` +
-  `If the story really changes, show the user the new criteria and ask for confirmation with AskUserQuestion: one question per story, its text containing \`[sting:approve ${id}]\`, ` +
-  `options \`Approve\` / \`Change\` / \`Reject\` (see the write-stories skill); or ask them to type \`/sting:approve ${id}\`. If a test is failing, fix the application code instead of the test.`;
+  `If the story really changes, show the user the new criteria and ask for confirmation with AskUserQuestion: a question whose text contains \`[sting:approve ${id}]\`, ` +
+  `options \`Approve\` / \`Change\` / \`Reject\` (or, for several stories at once, \`[sting:approve ${id} <other ids>]\` with \`Approve all\` / \`Choose one by one\` / \`Change\` / \`Reject all\`: see the write-stories skill); or ask them to type \`/sting:approve ${id}\`. If a test is failing, fix the application code instead of the test.`;
 
 const needsItemApproval = (action, rel, id) =>
   `Sting guard: ${action} \`${rel}\` needs the user's approval of work item \`${id}\`, and there is no open approval for it. Do not work around this. ` +

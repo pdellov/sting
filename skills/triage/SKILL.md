@@ -64,7 +64,13 @@ Sting works out users, counts, severity and the score from the records themselve
 
 ## 4. Ask the user
 
-First show the ranked proposals in chat: id, title, type, score, users and reports, and the criteria. Then ask with `AskUserQuestion`, **one question per proposal, at most 4 per call**:
+First show every ranked proposal in chat, in full: id, title, type, score, users and reports, and the criteria. Then ask with `AskUserQuestion`.
+
+**Two or more proposals** → ask **once** for the round (at most 8 proposals per question; ask a second one for the rest):
+- The question text names the proposals and ends with one marker that joins the markers the script printed, each item id followed by its story ids, e.g. `Approve these 2 proposals and their stories? [sting:approve fix-20261213-1 recipes-002 fix-20261213-2 tasks-005]`.
+- `header`: `Proposals`; `multiSelect`: `false`; options in this order: `Approve all` ("Approve the work items and their stories"), `Choose one by one` ("I will decide on each proposal"), `Change` ("I want to change something first"), `Reject all` ("None of them now"). After `Reject all`, ask one more question without a marker: `Postpone all` ("Not now: ask again in two weeks") / `Discard all` ("Do not work on these"), and act on the answer item by item.
+
+**One proposal**, or after `Choose one by one` → one question per proposal, at most 4 per call:
 - The question text carries the proposal and ends with the marker the script printed, e.g. `Approve "Saving a recipe fails on tablets" and its story recipes-002? Criteria: … [sting:approve fix-20261213-1 recipes-002]`.
 - `header`: `Proposal`; `multiSelect`: `false`; options in this order: `Approve` ("Approve the work item and its story"), `Postpone` ("Not now: ask again in two weeks"), `Discard` ("Do not work on this"). When the date of a postponed item has passed, or its problem has doubled, the digest asks for a decision again: propose it as usual and Sting replaces the old item with the new proposal (it prints `Brought back`).
 - A `reply` proposal has only its own id in the marker.
@@ -75,7 +81,7 @@ Items that were **reopened** (`queue.mjs list --status reopened`: a released fix
 
 ## 5. Act on the answers
 
-- **Approve** → Sting recorded it (you will see a message). Run `queue.mjs approve <id>`, then:
+- **Approve** / **Approve all** → Sting recorded it (you will see a message). For each approved item run `queue.mjs approve <id>`, then:
   - `fix` or `feature`: do step 6 (and, for a fix, step 7). Then mark the feedback as planned in the app: `signals.mjs set-status <feedback signal ids> --status planned` (the ids are listed in `queue.mjs show <id>`; other kinds of signal have no status in the app).
   - `reply`: write a short, honest reply that promises no date and no feature, and save it as a **draft**: `signals.mjs reply-draft <feedback signal id>` with `{"text": "..."}` on stdin. Then `queue.mjs reply <id>`. Sting never sends a reply: a person does, from the app.
 - **Postpone** → `queue.mjs postpone <id>` (`--until YYYY-MM-DD` if they named a date).
@@ -91,11 +97,11 @@ The story id is the reserved one. The user's approval covers the criteria they s
 
 ## 7. Autonomy (approved fixes only)
 
-For each approved `fix` (not a feature or a reply) whose story and failing test are in place, the user can also decide whether Sting may build it without them watching. This is a separate decision from the approval, so it is a separate question: one per fix, at most 4 per `AskUserQuestion` call.
-- The question says plainly what will happen: at the start of a later session a background worker builds the fix in its own git worktree, runs the gate there, pushes a branch and opens a pull request for them to review; it never merges anything; and a fix that turns out bigger than the limits (read them from `.sting/config.yml`: `autonomy.small_fix_max_files`, `autonomy.small_fix_max_lines`) is handed back to them as a feature. Give the estimate if there is one. End with the marker `[sting:approve auto-<item id>]`.
-- `header`: `Autonomy`; `multiSelect`: `false`; options `Approve` ("Build it on its own") and `Keep manual` ("I will run /sting:next myself").
+For each approved `fix` (not a feature or a reply) whose story and failing test are in place, the user can also decide whether Sting may build it without them watching. This is a separate decision from the approval, so it is a separate question. With **two or more** fixes ask once (at most 8 per question), after listing each one with its estimate; with one fix, or after `Choose one by one`, ask one question per fix (at most 4 per `AskUserQuestion` call).
+- The question says plainly what will happen: at the start of a later session a background worker builds the fix in its own git worktree, runs the gate there, pushes a branch and opens a pull request for them to review; it never merges anything; and a fix that turns out bigger than the limits (read them from `.sting/config.yml`: `autonomy.small_fix_max_files`, `autonomy.small_fix_max_lines`) is handed back to them as a feature. Give the estimate if there is one. End with the marker `[sting:approve auto-<item id>]`, or, for several, one marker that names all of them: `Allow these 2 fixes to be built on their own? [sting:approve auto-fix-20261213-1 auto-fix-20261213-2]`.
+- `header`: `Autonomy`; `multiSelect`: `false`; options for one fix: `Approve` ("Build it on its own") and `Keep manual` ("I will run /sting:next myself"); for several: `Approve all` ("Build them on their own"), `Choose one by one` ("I will decide on each fix") and `Keep all manual` ("I will run /sting:next myself").
 - Do not ask for a fix whose estimate is already over those limits: say it is too big to be built on its own, and leave it manual.
-- **Approve** → Sting recorded it. Run `queue.mjs autonomy <item id> auto`. **Keep manual** → nothing to run. **Sting could not read the answer** → nothing was recorded: ask them to type `/sting:approve auto-<item id>`.
+- **Approve** / **Approve all** → Sting recorded it. Run `queue.mjs autonomy <item id> auto` for each fix. **Keep manual** / **Keep all manual** → nothing to run. **Sting could not read the answer** → nothing was recorded: ask them to type `/sting:approve auto-<item id> ...` (all the ids).
 
 A worker starts from what is committed, because a worktree is a checkout of a commit. Tell the user, for each fix they approved to run on its own, to commit the story file and its test (and `.sting/config.yml` and `tests/sting/_sting.ts` if they were never committed). Sting never commits for them. Until then the worker stops at its first step and says what is missing.
 
