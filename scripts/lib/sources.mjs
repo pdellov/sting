@@ -53,6 +53,22 @@ export function enabledSources(config, only = null) {
   return out;
 }
 
+/**
+ * A copy of the config with the named sources switched on, so that `signals.mjs check --enable` can prove
+ * a module works before it is switched on for real. `friction` is the app's own tracker and `posthog`
+ * is PostHog: both are values of `signals.replay`, so only one of them can be asked for.
+ */
+export function withSourcesOn(config, names) {
+  const copy = structuredClone(config);
+  for (const name of names) {
+    if (name === 'feedback') copy.signals.feedback = 'module';
+    else if (name === 'mcp_intents') copy.signals.mcp_intents = 'module';
+    else if (name === 'friction') copy.signals.replay = 'module';
+    else if (name === 'posthog') copy.signals.replay = 'posthog';
+  }
+  return copy;
+}
+
 /** Credential from the environment variable the config names. Never read from anywhere else, never logged. */
 export function credential(envName, env = process.env) {
   if (!envName) return { value: '', missing: false };

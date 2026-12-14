@@ -232,3 +232,45 @@ describe('writing baselines', () => {
     assert.match(r.stderr, /baselines can only be updated for stories with an open approval/);
   });
 });
+
+describe('signals.mjs check --enable: proving a source before it is switched on', () => {
+  const off = () => tmpProject({ config: `language: en\napp:\n  url: "${app.origin}"\nsignals:\n  feedback: none\n  mcp_intents: none\n  replay: none\n  source:\n    url: "${app.url}"\n    token_env: STING_APP_TOKEN\n` });
+  const check = (d, args, opts) => runScript(d, 'signals.mjs', ['check', ...args], opts);
+
+  it('a source that is off cannot be checked; --enable checks it and leaves the config and the source off', async () => {
+    const d = off();
+    const file = join(d, '.sting/config.yml');
+    const before = readFileSync(file, 'utf8');
+    const plain = await check(d, []);
+    assert.equal(plain.code, 1);
+    assert.match(plain.stdout, /no signal source is switched on/);
+
+    const r = await check(d, ['--enable', 'feedback,mcp_intents,friction']);
+    assert.equal(r.code, 0, r.stdout);
+    assert.match(r.stdout, /Checking feedback, mcp_intents, friction as if switched on \(the config is not changed\)/);
+    assert.match(r.stdout, /Result: OK/);
+    assert.equal(readFileSync(file, 'utf8'), before, 'the config is untouched');
+    assert.match((await runScript(d, 'signals.mjs', ['fetch'])).stdout, /No signal source is switched on/, 'and the source is still off');
+    assert.equal(JSON.parse((await check(d, ['--enable', 'feedback', '--json'])).stdout).ok, true, '--json stays plain JSON');
+  });
+
+  it('fails the same way a switched-on source does: wrong token, missing token, missing tools', async () => {
+    const d = off();
+    const wrong = await check(d, ['--enable', 'feedback'], { env: { STING_APP_TOKEN: 'wrong' } });
+    assert.equal(wrong.code, 1);
+    assert.match(wrong.stdout, /rejected the credentials/);
+    const unset = await check(d, ['--enable', 'feedback'], { env: { STING_APP_TOKEN: '' } });
+    assert.equal(unset.code, 1);
+    assert.match(unset.stdout, /environment variable STING_APP_TOKEN is not set/);
+  });
+
+  it('refuses names it does not know, and two sources that are two values of one setting', async () => {
+    const d = off();
+    const unknown = await check(d, ['--enable', 'feedback,nonsense']);
+    assert.equal(unknown.code, 2);
+    assert.match(unknown.stderr, /unknown source: nonsense/);
+    const both = await check(d, ['--enable', 'friction,posthog']);
+    assert.equal(both.code, 2);
+    assert.match(both.stderr, /two values of signals\.replay/);
+  });
+});

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { checkConformance, renderConformance } from '../../scripts/lib/conformance.mjs';
 import { loadConfig } from '../../scripts/lib/config.mjs';
+import { withSourcesOn } from '../../scripts/lib/sources.mjs';
 import { cleanup, tmpProject } from '../helpers.mjs';
 import { defaultData, defaultTools, startMockApp, startMockPosthog } from '../mock-app.mjs';
 
@@ -131,5 +132,17 @@ describe('renderConformance', () => {
     assert.match(text, /^# Sting signal check\n\nconnection\n {2}✔ connected/);
     assert.match(text, /\nfriction\n {2}✘ missing tool: friction_list/);
     assert.match(text, /Result: 1 problem to fix\n$/);
+  });
+});
+
+describe('withSourcesOn', () => {
+  it('switches the named sources on in a copy and leaves the config alone', () => {
+    const c = loadConfig(tmpProject({ config: 'signals:\n  feedback: none\n' })).config;
+    const on = withSourcesOn(c, ['feedback', 'friction']);
+    assert.deepEqual([on.signals.feedback, on.signals.replay, on.signals.mcp_intents], ['module', 'module', 'none']);
+    assert.deepEqual([c.signals.feedback, c.signals.replay], ['none', 'none'], 'the original is not changed');
+    assert.equal(withSourcesOn(c, ['posthog']).signals.replay, 'posthog');
+    assert.equal(withSourcesOn(c, ['mcp_intents']).signals.mcp_intents, 'module');
+    assert.deepEqual(withSourcesOn(c, []).signals, c.signals, 'nothing asked, nothing switched on');
   });
 });

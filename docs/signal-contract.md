@@ -207,6 +207,8 @@ Read-only. For every module switched on in `.sting/config.yml` it checks that:
 
 It exits 0 when nothing failed, and 1 otherwise. Warnings are advice.
 
+To prove a module **before** switching it on, add `--enable feedback`, `mcp_intents`, `friction` (the app's tracker) or `posthog`, separated by commas: the named sources are checked as if they were switched on, and the config is not changed. The module skills do this, and set `signals.*` only after it ends with `Result: OK`.
+
 ## 7. Did the fix work
 
 When a release goes out, `/sting:release-check` has to say, for each fix, whether the problem it targeted went away. It does so from the signals, with the same measure taken twice:

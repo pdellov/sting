@@ -8,13 +8,13 @@ import { buildDigest, digestToJson, renderDigest } from './lib/digest.mjs';
 import { McpClient, describeError } from './lib/mcp-client.mjs';
 import { loadQueue } from './lib/queue.mjs';
 import { SIGNAL_STATUSES, cleanText, loadSignalCache, loadSignalState, saveSignalCache, cachedRecords } from './lib/signals.mjs';
-import { SOURCE_NAMES, credential, refreshSignals } from './lib/sources.mjs';
+import { SOURCE_NAMES, credential, refreshSignals, withSourcesOn } from './lib/sources.mjs';
 import { loadStories } from './lib/stories.mjs';
 
 const USAGE = `usage:
   signals.mjs fetch [--only ${SOURCE_NAMES.join(',')}] [--json]
   signals.mjs digest [--no-fetch] [--limit N] [--json]
-  signals.mjs check [--json]
+  signals.mjs check [--enable ${SOURCE_NAMES.join(',')}] [--json]     --enable proves a source before it is switched on; the config is not changed
   signals.mjs set-status <signal-id>... --status triage|planned|resolved|discarded
   signals.mjs reply-draft <signal-id>       JSON on stdin: {"text": "..."}
   common: [--root <dir>]`;
@@ -41,7 +41,7 @@ async function connect(config, env, timeoutMs = 8000) {
 runCli('signals', USAGE, async () => {
   const [cmd, ...rest] = process.argv.slice(2);
   if (!cmd || cmd === '--help' || cmd === 'help') return { stdout: USAGE };
-  const args = parseArgs(rest, { flags: ['json', 'no-fetch'], options: ['only', 'limit', 'status', 'root'] });
+  const args = parseArgs(rest, { flags: ['json', 'no-fetch'], options: ['only', 'limit', 'status', 'root', 'enable'] });
   const root = rootOrThrow(args.options.root);
   const { config } = loadConfig(root);
   const env = process.env;
@@ -68,8 +68,14 @@ runCli('signals', USAGE, async () => {
   }
 
   if (cmd === 'check') {
-    const result = await checkConformance({ config, env });
-    return { code: result.ok ? 0 : 1, stdout: args.flags.json ? JSON.stringify(result, null, 2) : renderConformance(result) };
+    // `--enable` checks sources as if they were switched on, so a module is proven before it is switched on for real.
+    const enable = args.options.enable ? args.options.enable.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const unknown = enable.filter((s) => !SOURCE_NAMES.includes(s));
+    if (unknown.length) throw new UsageError(`unknown source: ${unknown.join(', ')} (known: ${SOURCE_NAMES.join(', ')})`);
+    if (enable.includes('friction') && enable.includes('posthog')) throw new UsageError('friction and posthog are two values of signals.replay: enable one of them');
+    const result = await checkConformance({ config: withSourcesOn(config, enable), env });
+    const note = enable.length ? `Checking ${enable.join(', ')} as if switched on (the config is not changed).\n` : '';
+    return { code: result.ok ? 0 : 1, stdout: args.flags.json ? JSON.stringify(result, null, 2) : note + renderConformance(result) };
   }
 
   if (cmd === 'set-status') {
