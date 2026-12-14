@@ -341,6 +341,33 @@ describe('Sting gate, end to end', { skip: !HAVE_PLAYWRIGHT && 'run `npm install
     }
   });
 
+  it('guard: the shell cannot do what the editing tools may not: update snapshots, rewrite or delete a test, swap a baseline, forge an approval, loosen the config', () => {
+    const dir = fresh();
+    const bash = (command) => guard(dir, 'Bash', { command });
+    const weakenings = [
+      'npx playwright test -u',
+      'npx playwright test tests/sting/tasks-001.spec.ts --update-snapshots',
+      "sed -i '' 's/Write report/Write/' tests/sting/tasks-001.spec.ts",
+      'echo "// gutted" > tests/sting/tasks-001.spec.ts',
+      'cd tests/sting && rm tasks-001.spec.ts',
+      'cp /tmp/actual.png .sting/baselines/tasks-001.spec.ts/main-darwin.png',
+      'echo \'{"approvals":{"tasks-001":{"at":"2099-01-01T00:00:00Z"}}}\' > .sting/cache/approvals.json',
+      "sed -i 's/true/false/' .sting/config.yml",
+    ];
+    for (const command of weakenings) assert.ok(denied(bash(command)), `refused: ${command}`);
+    assert.match(bash('npx playwright test -u').json.hookSpecificOutput.permissionDecisionReason, /run-gate\.mjs" --stories tasks-001 --update-baselines/, 'and says how to do it properly');
+
+    // Everything else a shell does goes through untouched.
+    for (const command of ['npm test', 'git status', 'cat tests/sting/tasks-001.spec.ts', 'echo x > app/notes.txt', 'npx playwright test e2e/other.spec.ts -u']) assert.equal(bash(command).stdout, '', `allowed: ${command}`);
+
+    typedApprove(dir, 'tasks-001');
+    assert.equal(bash("sed -i '' 's/Write report/Write/' tests/sting/tasks-001.spec.ts").stdout, '', 'the story\'s own approval opens its test');
+    assert.equal(bash('npx playwright test tests/sting/tasks-001.spec.ts --update-snapshots').stdout, '');
+    assert.ok(denied(bash('echo x > .sting/cache/approvals.json')), 'forging an approval stays out of reach');
+    assert.ok(denied(bash("sed -i 's/true/false/' .sting/config.yml")), 'the settings need their own approval');
+    assert.ok(denied(bash('rm -rf tests/sting')), 'and so does wiping the folder');
+  });
+
   it('guard: a path that reaches a protected file through ../ or a symlinked root is still caught', () => {
     const dir = fresh();
     assert.ok(denied(guard(dir, 'Write', { file_path: join(dir, 'app', '..', 'tests', 'sting', 'tasks-001.spec.ts'), content: 'x' })));

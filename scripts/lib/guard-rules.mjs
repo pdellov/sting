@@ -9,7 +9,7 @@ import { parseYaml } from './yaml.mjs';
 const ALLOW = { allow: true };
 const deny = (reason) => ({ deny: reason });
 
-const needsApproval = (action, rel, id) =>
+export const needsApproval = (action, rel, id) =>
   `Sting guard: ${action} \`${rel}\` needs the user's approval of story \`${id}\`, and there is no open approval for it. Do not work around this. ` +
   `If the story really changes, show the user the new criteria and ask for confirmation with AskUserQuestion: a question whose text contains \`[sting:approve ${id}]\`, ` +
   `options \`Approve\` / \`Change\` / \`Reject\` (or, for several stories at once, \`[sting:approve ${id} <other ids>]\` with \`Approve all\` / \`Choose one by one\` / \`Change\` / \`Reject all\`: see the write-stories skill); or ask them to type \`/sting:approve ${id}\`. If a test is failing, fix the application code instead of the test.`;
@@ -23,7 +23,7 @@ const needsAutoApproval = (rel, id) =>
   `Sting guard: making work item \`${id}\` autonomous (\`autonomy: auto\` in \`${rel}\`) lets a worker build it, push a branch and open a pull request without the user watching, and there is no open approval for that. Do not work around this. ` +
   `Ask with AskUserQuestion: one question saying exactly that, its text containing \`[sting:approve ${autoApprovalId(id)}]\`, options \`Approve\` / \`Keep manual\`; or ask them to type \`/sting:approve ${autoApprovalId(id)}\`. Then run \`queue.mjs autonomy ${id} auto\` instead of editing the file.`;
 
-const NESTED = (rel) =>
+export const NESTED = (rel) =>
   `Sting guard: \`${rel}\` is inside a \`.sting\` folder that is not the project's own. Sting reads approvals, settings and the work queue only from \`.sting/\` at the root of the project, and a second one would be a place to forge them. Do not create one.`;
 
 const FOREIGN_TEST = (rel, moved, id) =>
@@ -38,7 +38,7 @@ const SCRIPT_ONLY_STATUS = (rel, id, to) =>
 const SCRIPT_FIELDS = (rel, changed) =>
   `Sting guard: \`${rel}\` has fields that Sting's scripts write and later rely on (${changed.join(', ')}): a worker's branch and base commit decide what gets pushed, and the release record decides what a release says. The agent may change the title, the area and the text below the header, not those.`;
 
-const SCRIPTED = (rel, what, script) =>
+export const SCRIPTED = (rel, what, script) =>
   `Sting guard: \`${rel}\` (${what}) is written by Sting's own script (${script}), not by hand: a hand edit would skip the checks the script makes before it changes what the gate runs or what a release says.`;
 
 const needsConfigApproval = (rel, changed) =>
@@ -85,10 +85,10 @@ const STORY_GATE_FIELDS = ['id', 'area', 'critical', 'prod_safe', 'test'];
 
 const valuesOf = (view) => (view && view.values.size ? view.values : new Set(['proposed'])); // no status line means proposed
 const keyOf = (set) => [...set].sort().join('|');
-const CACHE = (rel) =>
+export const CACHE = (rel) =>
   `Sting guard: \`${rel}\` is managed by Sting's hooks (approvals, gate state, reports) and is not writable by the agent.`;
 
-const SUPPORT = (rel) =>
+export const SUPPORT = (rel) =>
   `Sting guard: \`${rel}\` is the Sting support file behind the console and visual checks. The agent cannot edit it; the user can, or /sting:init reinstalls it.`;
 
 // The Edit tool matches `old_string` even when the file has typographic quotes where the text has plain ones
@@ -115,7 +115,7 @@ function simulate(toolName, toolInput, existing) {
   return null;
 }
 
-function baselineOwner(lowerRel) {
+export function baselineOwner(lowerRel) {
   const first = lowerRel.slice('.sting/baselines/'.length).split('/')[0];
   return storyIdFromTestFile(first) ?? (ID_RE.test(first) ? first : null);
 }
