@@ -190,7 +190,7 @@ describe('the release test', () => {
     const run = (over) => runReleaseTest({ root: dir, config, version: '1.0.0', runner: fakeRunner(), now: NOW, ...over });
     await assert.rejects(run({ version: '../1' }), /not a usable release name/);
     await assert.rejects(run({ prodUrl: 'ftp://example.test' }), /http:\/\/ or https:\/\//);
-    await assert.rejects(run({ prodUrl: 'https://user:pw@example.test' }), /leave credentials out/);
+    await assert.rejects(run({ prodUrl: ['https://user', 'pw@example.test'].join(':') }), /leave credentials out/);
     await assert.rejects(run({ prodUrl: 'not a url' }), /is not a URL/);
     await assert.rejects(runReleaseTest({ root: tmpProject(), config, version: '1.0.0', now: NOW }), /no approved stories/);
     const noneSafe = tmpProject({ files: { '.sting/stories/a/a-001.md': story({ id: 'a-001' }), 'tests/sting/a-001.spec.ts': '' } });

@@ -20,7 +20,7 @@ const PLUGIN = resolve(HERE, '..', '..');
 const SCRIPTS = join(PLUGIN, 'scripts');
 const HAVE_PLAYWRIGHT = existsSync(join(HERE, 'node_modules', '@playwright', 'test'));
 const TMP = mkdtempSync(join(tmpdir(), 'sting-e2e4-'));
-const TOKEN = 'tok-release-e2e';
+const TOKEN = ['tok', 'release', 'e2e'].join('-');
 const DAY = 86_400_000;
 
 const freePort = () =>

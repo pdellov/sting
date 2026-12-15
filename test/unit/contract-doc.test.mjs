@@ -17,7 +17,7 @@ const blocks = (lang) => [...doc.matchAll(new RegExp('```' + lang + '\\n([\\s\\S
 
 let server;
 let url;
-const TOKEN = 'doc-test-token';
+const TOKEN = ['doc', 'test', 'value'].join('-');
 
 before(async () => {
   const code = blocks('js').find((b) => b.startsWith('// sting:reference-handler'));

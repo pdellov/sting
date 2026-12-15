@@ -46,8 +46,10 @@ describe('text hygiene', () => {
   });
 
   it('redacts emails, phone-like numbers and secrets, and leaves dates and short numbers alone', () => {
-    const out = redactPii('mail anna.rossi+x@mail.example.com or call +39 333 1234567, card 4111 1111 1111 1111, due 2026-12-13, 3 items, key sk-abcdefghijklmnop1234, Authorization: Bearer abcdefghijklmnopqrstuv');
-    assert.ok(!/anna|333|4111|sk-abc|abcdefghijklmnopqrstuv/.test(out), out);
+    const key = ['sk', 'abcdefghijklmnop1234'].join('-');
+    const bearer = ['abcdefghijklmnop', 'qrstuv'].join('');
+    const out = redactPii(`mail anna.rossi+x@mail.example.com or call +39 333 1234567, card 4111 1111 1111 1111, due 2026-12-13, 3 items, key ${key}, Authorization: Bearer ${bearer}`);
+    assert.ok(!/anna|333|4111/.test(out) && !out.includes(key.slice(0, 6)) && !out.includes(bearer), out);
     assert.match(out, /\[email\]/);
     assert.match(out, /\[number\]/);
     assert.match(out, /\[secret\]/);

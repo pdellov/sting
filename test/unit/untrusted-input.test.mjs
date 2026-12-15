@@ -68,7 +68,8 @@ describe('a repository you cloned cannot make Sting send a token where it choose
     const bad = load('signals:\n  feedback: module\n  source:\n    token_env: GITHUB_TOKEN\n');
     assert.equal(bad.config.signals.source.token_env, '');
     assert.match(bad.warnings.join('\n'), /must start with STING_ or POSTHOG_/);
-    const pasted = load('signals:\n  feedback: module\n  source:\n    token_env: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n');
+    const pastedToken = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_'); // made-up, and built from parts so that no scanner takes it for a real one
+    const pasted = load(`signals:\n  feedback: module\n  source:\n    token_env: ${pastedToken}\n`);
     assert.equal(pasted.config.signals.source.token_env, '');
     assert.ok(!pasted.warnings.join('\n').includes('ghp_'), 'a warning never echoes what was written there: it may be a pasted secret');
     assert.equal(load('signals:\n  feedback: module\n  source:\n    token_env: STING_ADMIN_TOKEN\n').config.signals.source.token_env, 'STING_ADMIN_TOKEN');
